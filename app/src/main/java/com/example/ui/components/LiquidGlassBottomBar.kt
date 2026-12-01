@@ -3,11 +3,13 @@ package com.example.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,7 +45,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,11 +53,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -87,9 +93,9 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Apple iOS 26 Liquid Glass Unified 5-Tab Navigation Capsule powered by io.github.kyant0:backdrop.
- * Features a dark smoked glass dock with crisp specular rims and a sliding clear magnifying
- * jelly lens capsule with chromatic edge dispersion over the underlying tab icons and labels.
+ * Apple iOS 26 Liquid Glass Unified Navigation Capsule powered by io.github.kyant0:backdrop.
+ * Features a lightly smoked dark glass dock and a crystal-clear, zero-blur optical active pill
+ * with crisp edge lens refraction and zero-recomposition, momentum-driven spring physics.
  */
 @Composable
 fun LiquidGlassBottomBar(
@@ -105,23 +111,33 @@ fun LiquidGlassBottomBar(
 
     val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
     val animatedIndex = remember { Animatable(selectedIndex.toFloat()) }
+    val pressSwellAnim = remember { Animatable(0f) }
+    val velocityTracker = remember { VelocityTracker() }
+
+    val fluidSettleSpring = remember {
+        spring<Float>(
+            dampingRatio = 0.78f,
+            stiffness = Spring.StiffnessMediumLow
+        )
+    }
 
     var isScrubbing by remember { mutableStateOf(false) }
-    var dragVelocityBoost by remember { mutableFloatStateOf(0f) }
     var containerWidthPx by remember { mutableIntStateOf(0) }
     var lastHapticSlot by remember { mutableIntStateOf(selectedIndex) }
+    var skipLaunchedEffectSlot by remember { mutableIntStateOf(-1) }
 
-    LaunchedEffect(selectedIndex, isScrubbing) {
-        if (!isScrubbing) {
-            lastHapticSlot = selectedIndex
-            animatedIndex.animateTo(
-                targetValue = selectedIndex.toFloat(),
-                animationSpec = spring(
-                    dampingRatio = 0.54f,
-                    stiffness = Spring.StiffnessMediumLow
-                )
-            )
+    LaunchedEffect(selectedIndex) {
+        if (isScrubbing) return@LaunchedEffect
+        if (skipLaunchedEffectSlot == selectedIndex) {
+            skipLaunchedEffectSlot = -1
+            return@LaunchedEffect
         }
+        skipLaunchedEffectSlot = -1
+        lastHapticSlot = selectedIndex
+        animatedIndex.animateTo(
+            targetValue = selectedIndex.toFloat(),
+            animationSpec = fluidSettleSpring
+        )
     }
 
     val pillShape = RoundedCornerShape(50)
@@ -132,20 +148,6 @@ fun LiquidGlassBottomBar(
     val itemCount = destinations.size.coerceAtLeast(1)
     val usableWidthPx = (containerWidthPx - horizontalInsetPx * 2f).coerceAtLeast(1f)
     val slotWidthPx = usableWidthPx / itemCount
-
-    val rawVelocity = abs(animatedIndex.velocity) + dragVelocityBoost
-    val stretchFactor by animateFloatAsState(
-        targetValue = (rawVelocity * 0.06f).coerceIn(0f, 0.30f) + if (isScrubbing) 0.08f else 0f,
-        animationSpec = spring(dampingRatio = 0.58f, stiffness = Spring.StiffnessMedium),
-        label = "jellyStretch"
-    )
-    val swellFactor by animateFloatAsState(
-        targetValue = if (isScrubbing || rawVelocity > 0.2f) 0.08f else 0f,
-        animationSpec = spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMediumLow),
-        label = "jellySwell"
-    )
-    val jellyScaleX = 1f + stretchFactor + swellFactor
-    val jellyScaleY = (1f - stretchFactor * 0.38f + swellFactor).coerceAtLeast(0.82f)
 
     val activeGlassBlue = Color(0xFF60A5FF)
 
@@ -158,69 +160,101 @@ fun LiquidGlassBottomBar(
             .onSizeChanged { containerWidthPx = it.width }
             .pointerInput(destinations, containerWidthPx) {
                 if (containerWidthPx <= 0) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        isScrubbing = true
-                        dragVelocityBoost = 1.5f
-                        val normalized = ((offset.x - horizontalInsetPx) / slotWidthPx)
-                            .coerceIn(0f, (itemCount - 1).toFloat())
-                        coroutineScope.launch {
-                            animatedIndex.snapTo(normalized)
-                        }
-                        val slot = normalized.roundToInt().coerceIn(0, itemCount - 1)
-                        if (slot != lastHapticSlot) {
-                            lastHapticSlot = slot
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectDestination(destinations[slot])
-                        }
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    velocityTracker.resetTracking()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                    val drag = awaitHorizontalTouchSlopOrCancellation(down.id) { change, _ ->
                         change.consume()
-                        dragVelocityBoost = (abs(dragAmount) / 12f).coerceIn(0.4f, 4.2f)
-                        val normalized = ((change.position.x - horizontalInsetPx) / slotWidthPx)
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+                    }
+
+                    if (drag != null) {
+                        isScrubbing = true
+                        val startNormalized = ((drag.position.x - horizontalInsetPx - slotWidthPx * 0.5f) / slotWidthPx)
                             .coerceIn(0f, (itemCount - 1).toFloat())
                         coroutineScope.launch {
-                            animatedIndex.snapTo(normalized)
+                            animatedIndex.snapTo(startNormalized)
                         }
-                        val slot = normalized.roundToInt().coerceIn(0, itemCount - 1)
-                        if (slot != lastHapticSlot) {
-                            lastHapticSlot = slot
+                        coroutineScope.launch {
+                            pressSwellAnim.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = 0.72f,
+                                    stiffness = Spring.StiffnessMedium
+                                )
+                            )
+                        }
+                        val initialSlot = startNormalized.roundToInt().coerceIn(0, itemCount - 1)
+                        if (initialSlot != lastHapticSlot) {
+                            lastHapticSlot = initialSlot
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectDestination(destinations[slot])
                         }
-                    },
-                    onDragEnd = {
+
+                        val dragCompleted = horizontalDrag(drag.id) { change ->
+                            change.consume()
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            val normalized = ((change.position.x - horizontalInsetPx - slotWidthPx * 0.5f) / slotWidthPx)
+                                .coerceIn(0f, (itemCount - 1).toFloat())
+                            coroutineScope.launch {
+                                animatedIndex.snapTo(normalized)
+                            }
+                            val slot = normalized.roundToInt().coerceIn(0, itemCount - 1)
+                            if (slot != lastHapticSlot) {
+                                lastHapticSlot = slot
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+
                         isScrubbing = false
-                        dragVelocityBoost = 0f
-                        val targetSlot = animatedIndex.value.roundToInt().coerceIn(0, itemCount - 1)
-                        onSelectDestination(destinations[targetSlot])
                         coroutineScope.launch {
-                            animatedIndex.animateTo(
-                                targetValue = targetSlot.toFloat(),
+                            pressSwellAnim.animateTo(
+                                targetValue = 0f,
                                 animationSpec = spring(
-                                    dampingRatio = 0.54f,
+                                    dampingRatio = 0.75f,
                                     stiffness = Spring.StiffnessMediumLow
                                 )
                             )
                         }
-                    },
-                    onDragCancel = {
-                        isScrubbing = false
-                        dragVelocityBoost = 0f
-                        coroutineScope.launch {
-                            animatedIndex.animateTo(
-                                targetValue = selectedIndex.toFloat(),
-                                animationSpec = spring(
-                                    dampingRatio = 0.54f,
-                                    stiffness = Spring.StiffnessMediumLow
+
+                        if (dragCompleted) {
+                            val velocityPxPerSec = velocityTracker.calculateVelocity().x
+                            val velocitySlotsPerSec = (velocityPxPerSec / slotWidthPx).coerceIn(-18f, 18f)
+                            val projected = animatedIndex.value + velocitySlotsPerSec * 0.10f
+                            val targetSlot = projected.roundToInt().coerceIn(0, itemCount - 1)
+
+                            if (targetSlot != lastHapticSlot) {
+                                lastHapticSlot = targetSlot
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            if (targetSlot != selectedIndex) {
+                                skipLaunchedEffectSlot = targetSlot
+                                onSelectDestination(destinations[targetSlot])
+                            } else {
+                                skipLaunchedEffectSlot = -1
+                            }
+                            coroutineScope.launch {
+                                animatedIndex.animateTo(
+                                    targetValue = targetSlot.toFloat(),
+                                    initialVelocity = velocitySlotsPerSec,
+                                    animationSpec = fluidSettleSpring
                                 )
-                            )
+                            }
+                        } else {
+                            skipLaunchedEffectSlot = -1
+                            coroutineScope.launch {
+                                animatedIndex.animateTo(
+                                    targetValue = selectedIndex.toFloat(),
+                                    animationSpec = fluidSettleSpring
+                                )
+                            }
                         }
                     }
-                )
+                }
             }
     ) {
-        // Layer 1: Dark Smoked Liquid Glass Dock
+        // Layer 1: Lightly Smoked Liquid Glass Dock
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -229,10 +263,10 @@ fun LiquidGlassBottomBar(
                     shape = { pillShape },
                     effects = {
                         vibrancy()
-                        blur(20.dp.toPx())
+                        blur(14.dp.toPx())
                         lens(
-                            refractionHeight = 14.dp.toPx(),
-                            refractionAmount = 28.dp.toPx(),
+                            refractionHeight = 10.dp.toPx(),
+                            refractionAmount = 20.dp.toPx(),
                             depthEffect = true,
                             chromaticAberration = true
                         )
@@ -240,42 +274,44 @@ fun LiquidGlassBottomBar(
                     highlight = { Highlight.Default },
                     shadow = {
                         Shadow(
-                            radius = 24.dp,
-                            offset = DpOffset(0.dp, 10.dp),
-                            color = PureBlack.copy(alpha = 0.52f)
+                            radius = 20.dp,
+                            offset = DpOffset(0.dp, 8.dp),
+                            color = PureBlack.copy(alpha = 0.36f)
                         )
                     },
                     innerShadow = { InnerShadow.Default },
                     onDrawSurface = {
-                        drawRect(Color(0xFF0E121C).copy(alpha = 0.72f))
+                        drawRect(Color(0xFF0E121C).copy(alpha = 0.44f))
                     }
                 )
                 .border(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         listOf(
-                            PureWhite.copy(alpha = 0.30f),
-                            HairlineGlassBorder.copy(alpha = 0.65f)
+                            PureWhite.copy(alpha = 0.32f),
+                            HairlineGlassBorder.copy(alpha = 0.58f)
                         )
                     ),
                     shape = pillShape
                 )
         )
 
-        // Layer 2 + Layer 3: Crystal-Clear See-Through Glass Pill underneath razor-sharp tab icons and labels
+        // Layer 2 + Layer 3: Crystal-Clear See-Through Optical Pill underneath razor-sharp tab icons and labels
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(horizontal = horizontalInsetDp, vertical = 5.dp)
         ) {
-            // Clear Optical Glass Capsule (zero blur; samples live screen backdrop directly with light lens refraction)
+            // Clear Optical Glass Capsule (zero center blur; crisp edge lens refraction)
             if (containerWidthPx > 0) {
                 val indicatorWidthDp = with(density) { slotWidthPx.toDp() }
-                val indicatorOffsetX = (animatedIndex.value * slotWidthPx).roundToInt()
 
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(x = indicatorOffsetX, y = 0) }
+                        .offset {
+                            val px = animatedIndex.value * slotWidthPx
+                            IntOffset(x = px.toInt(), y = 0)
+                        }
                         .width(indicatorWidthDp)
                         .fillMaxHeight()
                         .testTag("bottom_nav_active_pill")
@@ -285,8 +321,8 @@ fun LiquidGlassBottomBar(
                             effects = {
                                 vibrancy()
                                 lens(
-                                    refractionHeight = 7.dp.toPx(),
-                                    refractionAmount = 14.dp.toPx(),
+                                    refractionHeight = 11.dp.toPx(),
+                                    refractionAmount = 22.dp.toPx(),
                                     depthEffect = true,
                                     chromaticAberration = true
                                 )
@@ -294,29 +330,37 @@ fun LiquidGlassBottomBar(
                             highlight = { Highlight.Default },
                             shadow = {
                                 Shadow(
-                                    radius = 10.dp,
-                                    offset = DpOffset(0.dp, 3.dp),
-                                    color = PureBlack.copy(alpha = 0.14f)
+                                    radius = 8.dp,
+                                    offset = DpOffset(0.dp, 2.dp),
+                                    color = PureBlack.copy(alpha = 0.10f)
                                 )
                             },
                             layerBlock = {
-                                this.scaleX = jellyScaleX
-                                this.scaleY = jellyScaleY
+                                val px = animatedIndex.value * slotWidthPx
+                                translationX = px - px.toInt()
+                                val velStretch = (abs(animatedIndex.velocity) * 0.022f).coerceIn(0f, 0.16f)
+                                val pressSwell = pressSwellAnim.value * 0.05f
+                                scaleX = 1f + velStretch + pressSwell
+                                scaleY = (1f - velStretch * 0.35f + pressSwell * 0.75f).coerceAtLeast(0.88f)
                             },
                             onDrawSurface = {
-                                drawRect(PureWhite.copy(alpha = 0.04f))
-                            }
-                        )
-                        .border(
-                            width = 1.dp,
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    PureWhite.copy(alpha = 0.62f),
-                                    activeGlassBlue.copy(alpha = 0.26f),
-                                    PureWhite.copy(alpha = 0.32f)
+                                drawRect(PureWhite.copy(alpha = 0.02f))
+                                val strokePx = 1.dp.toPx()
+                                val cornerRadiusPx = size.height * 0.5f
+                                drawRoundRect(
+                                    brush = Brush.verticalGradient(
+                                        listOf(
+                                            PureWhite.copy(alpha = 0.72f),
+                                            activeGlassBlue.copy(alpha = 0.28f),
+                                            PureWhite.copy(alpha = 0.38f)
+                                        )
+                                    ),
+                                    topLeft = Offset(strokePx * 0.5f, strokePx * 0.5f),
+                                    size = Size(size.width - strokePx, size.height - strokePx),
+                                    cornerRadius = CornerRadius(cornerRadiusPx, cornerRadiusPx),
+                                    style = Stroke(width = strokePx)
                                 )
-                            ),
-                            shape = innerPillShape
+                            }
                         )
                 )
             }
@@ -329,8 +373,6 @@ fun LiquidGlassBottomBar(
             ) {
                 destinations.forEachIndexed { index, destination ->
                     val isSelected = index == selectedIndex
-                    val focusProximity = (1f - abs(animatedIndex.value - index)).coerceIn(0f, 1f)
-                    val contentScale = 1f + 0.08f * focusProximity
 
                     val (iconFilled, iconOutlined) = when (destination) {
                         NavigationDestination.HOME -> Icons.Filled.Home to Icons.Outlined.Home
@@ -378,6 +420,8 @@ fun LiquidGlassBottomBar(
                                 }
                             )
                             .graphicsLayer {
+                                val proximity = (1f - abs(animatedIndex.value - index)).coerceIn(0f, 1f)
+                                val contentScale = 1f + 0.08f * proximity
                                 scaleX = contentScale
                                 scaleY = contentScale
                             }

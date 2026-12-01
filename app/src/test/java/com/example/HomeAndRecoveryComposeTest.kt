@@ -17,6 +17,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.GridCell
 import com.example.data.remote.FirebaseBootstrap
@@ -281,9 +284,25 @@ class HomeAndRecoveryComposeTest {
         composeTestRule.onNodeWithTag("bottom_nav_bar").assertIsDisplayed()
         composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
 
+        // Tap navigation switches destination smoothly
         composeTestRule.onNodeWithTag("nav_item_radar").performClick()
         composeTestRule.waitForIdle()
         assertEquals(NavigationDestination.RADAR, currentDestination)
+        composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
+
+        // Horizontal swipe scrub switches destination with momentum settle without crashes
+        composeTestRule.onNodeWithTag("bottom_nav_bar").performTouchInput {
+            swipeRight()
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(NavigationDestination.PROFILE, currentDestination)
+        composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("bottom_nav_bar").performTouchInput {
+            swipeLeft()
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(NavigationDestination.HOME, currentDestination)
         composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
     }
 }
