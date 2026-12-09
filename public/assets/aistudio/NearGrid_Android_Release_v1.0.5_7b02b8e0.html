@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEARGRID — Android Release v1.0.5</title>
+  <meta name="description" content="NearGrid is a hyperlocal neighbourhood coordination app for discovering nearby places, connecting with your community, and sharing location on your terms." />
+
+  <!-- Google Fonts: Syne (700, 800), Instrument Serif (italic), Plus Jakarta Sans (400, 500, 600), JetBrains Mono (400, 500) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600&family=Syne:wght@700;800&display=swap"
+    rel="stylesheet"
+  />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            display: ['"Syne"', 'sans-serif'],
+            serif: ['"Instrument Serif"', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            paper: {
+              light: '#F5F4EF',
+              dark: '#0A0A0B',
+            },
+            ink: {
+              light: '#111111',
+              dark: '#F4F3EE',
+            },
+            hairline: {
+              light: '#DFDDD5',
+              dark: '#222226',
+            },
+            surface: {
+              light: '#ECEAE2',
+              dark: '#131316',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    /* Strict Box Sizing & Horizontal Overflow Protection */
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg-color: #F5F4EF;
+      --surface-color: #ECEAE2;
+      --ink-color: #111111;
+      --muted-ink: #5A5954;
+      --border-color: #DFDDD5;
+      --accent-signal: #D9381E;
+      --container-pad: clamp(1rem, 4.5vw, 3rem);
+    }
+
+    html.dark {
+      --bg-color: #0A0A0B;
+      --surface-color: #131316;
+      --ink-color: #F4F3EE;
+      --muted-ink: #9A9890;
+      --border-color: #222226;
+      --accent-signal: #FF4D2D;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-color);
+      color: var(--ink-color);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                  color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Consistent Responsive Container Padding */
+    .editorial-container {
+      width: 100%;
+      max-width: 1200px;
+      margin-inline: auto;
+      padding-inline: var(--container-pad);
+      box-sizing: border-box;
+    }
+
+    html.dark {
+      --bg-color: #0A0A0B;
+      --surface-color: #131316;
+      --ink-color: #F4F3EE;
+      --muted-ink: #9A9890;
+      --border-color: #222226;
+      --accent-signal: #FF4D2D;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      max-width: 100%;
+      overflow-x: hidden;
+      background-color: var(--bg-color);
+      color: var(--ink-color);
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      transition: background-color 0.35s cubic-bezier(0.22, 1, 0.36, 1),
+                  color 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    /* Consistent Responsive Container Padding */
+    .editorial-container {
+      width: 100%;
+      max-width: 80rem;
+      margin-left: auto;
+      margin-right: auto;
+      padding-left: var(--container-pad);
+      padding-right: var(--container-pad);
+    }
+
+    /* Hairline Border & Surface Utilities */
+    .border-hairline {
+      border-color: var(--border-color);
+      transition: border-color 0.35s ease;
+    }
+
+    .bg-surface-adaptive {
+      background-color: var(--surface-color);
+      transition: background-color 0.35s ease;
+    }
+
+    .text-muted-adaptive {
+      color: var(--muted-ink);
+    }
+
+    /* Pure CSS Tactile Paper Texture (Zero SVG / Zero Data-URI) */
+    .paper-texture {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 60;
+      background-image: radial-gradient(rgba(17, 17, 17, 0.045) 0.65px, transparent 0.65px);
+      background-size: 16px 16px;
+    }
+
+    html.dark .paper-texture {
+      background-image: radial-gradient(rgba(244, 243, 238, 0.04) 0.65px, transparent 0.65px);
+    }
+
+    /* Opening Curtain Reveal */
+    #opening-reveal {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background-color: var(--ink-color);
+      color: var(--bg-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--container-pad);
+      pointer-events: none;
+      animation: revealCurtain 1.15s cubic-bezier(0.76, 0, 0.24, 1) forwards;
+    }
+
+    #opening-reveal .reveal-word {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      font-size: clamp(1.75rem, 8.2vw, 4.5rem);
+      line-height: 0.95;
+      overflow: hidden;
+      display: inline-block;
+      max-width: 100%;
+      text-align: center;
+    }
+
+    #opening-reveal .reveal-word span {
+      display: inline-block;
+      transform: translateY(105%);
+      animation: wordRise 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+    }
+
+    @keyframes wordRise {
+      to {
+        transform: translateY(0%);
+      }
+    }
+
+    @keyframes revealCurtain {
+      0%, 62% {
+        transform: translateY(0%);
+        opacity: 1;
+      }
+      100% {
+        transform: translateY(-100%);
+        opacity: 0;
+        visibility: hidden;
+      }
+    }
+
+    /* Pure HTML/CSS Kinetic 3x3 Tactile Grid Emblem */
+    .kinetic-emblem-shell {
+      position: relative;
+      width: clamp(7.25rem, 24vw, 9.25rem);
+      height: clamp(7.25rem, 24vw, 9.25rem);
+      border-radius: 1.5rem;
+      border: 1px solid var(--border-color);
+      background-color: var(--surface-color);
+      padding: 1rem;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      gap: 0.55rem;
+      align-items: center;
+      justify-items: center;
+      overflow: hidden;
+    }
+
+    /* Pure CSS Crosshair Axis Lines behind 3x3 Grid */
+    .kinetic-emblem-shell::before,
+    .kinetic-emblem-shell::after {
+      content: '';
+      position: absolute;
+      background-color: var(--border-color);
+      pointer-events: none;
+    }
+
+    .kinetic-emblem-shell::before {
+      width: 1px;
+      top: 1.15rem;
+      bottom: 1.15rem;
+      left: 50%;
+      transform: translateX(-50%);
+    }
+
+    .kinetic-emblem-shell::after {
+      height: 1px;
+      left: 1.15rem;
+      right: 1.15rem;
+      top: 50%;
+      transform: translateY(-50%);
+    }
+
+    .emblem-cell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      height: 100%;
+      border-radius: 0.55rem;
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-color);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1),
+                  border-color 0.4s ease,
+                  background-color 0.4s ease;
+    }
+
+    .emblem-dot {
+      width: 0.38rem;
+      height: 0.38rem;
+      border-radius: 9999px;
+      background-color: var(--ink-color);
+      transition: transform 0.5s ease, background-color 0.35s ease;
+    }
+
+    .emblem-cell-core {
+      background-color: var(--ink-color);
+      border-color: var(--ink-color);
+      animation: coreCellMorph 4.4s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    }
+
+    .emblem-cell-core .emblem-dot {
+      width: 0.5rem;
+      height: 0.5rem;
+      background-color: var(--accent-signal);
+      animation: coreDotPulse 4.4s ease-in-out infinite;
+    }
+
+    .emblem-cell-pulse-1 {
+      animation: cellHighlight 4.4s ease-in-out infinite;
+    }
+
+    .emblem-cell-pulse-2 {
+      animation: cellHighlight 4.4s ease-in-out 1.45s infinite;
+    }
+
+    .emblem-cell-pulse-3 {
+      animation: cellHighlight 4.4s ease-in-out 2.9s infinite;
+    }
+
+    @keyframes coreCellMorph {
+      0%, 100% {
+        border-radius: 0.55rem;
+        transform: scale(1);
+      }
+      50% {
+        border-radius: 9999px;
+        transform: scale(1.06);
+      }
+    }
+
+    @keyframes coreDotPulse {
+      0%, 100% {
+        transform: scale(1);
+      }
+      50% {
+        transform: scale(1.32);
+      }
+    }
+
+    @keyframes cellHighlight {
+      0%, 100% {
+        border-color: var(--border-color);
+        transform: scale(1);
+      }
+      35% {
+        border-color: var(--accent-signal);
+        transform: scale(0.92);
+      }
+    }
+
+    /* Kinetic Experimental Typographic Lockup */
+    .hero-kinetic-title {
+      font-family: 'Syne', sans-serif;
+      font-weight: 800;
+      text-transform: uppercase;
+      font-size: clamp(1.85rem, 8.5vw, 6.75rem);
+      line-height: 0.95;
+      letter-spacing: -0.03em;
+      text-align: center;
+      width: 100%;
+      max-width: 100%;
+      margin-inline: auto;
+      display: block;
+      animation: typographicRhythm 6.5s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    }
+
+    @keyframes typographicRhythm {
+      0%, 100% {
+        letter-spacing: -0.03em;
+        transform: scaleX(1);
+      }
+      50% {
+        letter-spacing: -0.018em;
+        transform: scaleX(1.01);
+      }
+    }
+
+    /* Section H2 Responsive Scaling */
+    .section-heading {
+      font-size: clamp(1.65rem, 6vw, 3.4rem);
+      overflow-wrap: break-word;
+    }
+
+    /* 38s Smooth Typographic Marquee (Pauses on Hover, Text Separators Only) */
+    .marquee-wrapper {
+      width: 100%;
+      overflow: hidden;
+      display: flex;
+      user-select: none;
+    }
+
+    .marquee-track {
+      display: flex;
+      flex-shrink: 0;
+      align-items: center;
+      min-width: 100%;
+      animation: marqueeScroll 38s linear infinite;
+    }
+
+    .marquee-wrapper:hover .marquee-track {
+      animation-play-state: paused;
+    }
+
+    @keyframes marqueeScroll {
+      0% {
+        transform: translateX(0%);
+      }
+      100% {
+        transform: translateX(-100%);
+      }
+    }
+
+    /* Progressive Fixed Bottom Scroll Blur Overlay */
+    .bottom-scroll-blur {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 88px;
+      z-index: 45;
+      pointer-events: none;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      mask-image: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 1) 0%,
+        rgba(0, 0, 0, 0.78) 42%,
+        rgba(0, 0, 0, 0) 100%
+      );
+      -webkit-mask-image: linear-gradient(
+        to top,
+        rgba(0, 0, 0, 1) 0%,
+        rgba(0, 0, 0, 0.78) 42%,
+        rgba(0, 0, 0, 0) 100%
+      );
+    }
+
+    /* Interactive Device Node Ripple (Pure CSS) */
+    @keyframes deviceRipple {
+      0% {
+        transform: scale(0.45);
+        opacity: 0.85;
+      }
+      100% {
+        transform: scale(2.4);
+        opacity: 0;
+      }
+    }
+
+    .device-ripple-circle {
+      animation: deviceRipple 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Editorial Button Tactile Feedback */
+    .btn-editorial {
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+                  background-color 0.25s ease,
+                  color 0.25s ease,
+                  border-color 0.25s ease;
+    }
+
+    .btn-editorial:active {
+      transform: scale(0.985);
+    }
+
+    /* Hero CTA Responsive Layout (< 480px stacks full-width centered, >= 480px inline) */
+    .hero-cta-group {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      justify-content: center;
+      gap: 0.75rem;
+      width: 100%;
+    }
+
+    @media (min-width: 480px) {
+      .hero-cta-group {
+        flex-direction: row;
+        align-items: center;
+        width: auto;
+      }
+    }
+
+    /* Long Hash String Safe Wrapping */
+    .hash-wrap {
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: var(--bg-color);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: var(--border-color);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="selection:bg-[#D9381E] selection:text-white">
+  <!-- Subtle Pure CSS Tactile Paper Texture -->
+  <div class="paper-texture" aria-hidden="true"></div>
+
+  <!-- Opening Screen Curtain Reveal -->
+  <div id="opening-reveal" aria-hidden="true">
+    <div class="reveal-word">
+      <span>NEARGRID</span>
+    </div>
+  </div>
+
+  <!-- Minimal Fixed Top Header: ONLY NEARGRID Wordmark + Light/Dark Theme Toggle -->
+  <header
+    class="fixed top-0 left-0 right-0 z-50 border-b border-hairline backdrop-blur-md bg-[#F5F4EF]/85 dark:bg-[#0A0A0B]/85 transition-colors duration-300"
+  >
+    <div class="editorial-container h-16 flex items-center justify-between gap-4">
+      <a
+        href="#"
+        style="font-size: clamp(0.95rem, 4vw, 1.15rem);"
+        class="font-display font-extrabold tracking-tight uppercase focus:outline-none"
+      >
+        NEARGRID
+      </a>
+
+      <button
+        id="theme-toggle"
+        type="button"
+        aria-label="Toggle Light and Dark Theme"
+        class="btn-editorial inline-flex items-center gap-2.5 px-3.5 py-2 rounded-full border border-hairline text-xs font-mono uppercase tracking-wider hover:bg-black/5 dark:hover:bg-white/5 focus:outline-none cursor-pointer"
+      >
+        <span class="w-2 h-2 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D]"></span>
+        <span id="theme-label">DARK</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="pt-16">
+    <!-- Hero Section: Centered Kinetic 3x3 CSS Grid Emblem + Animated NEARGRID Typographic Lockup -->
+    <section class="relative border-b border-hairline">
+      <div class="editorial-container py-14 sm:py-22 md:py-28 flex flex-col items-center text-center">
+        <!-- Release Version Badge -->
+        <div class="mb-7 sm:mb-9 inline-flex items-center gap-2.5 px-3.5 py-1.5 rounded-full border border-hairline bg-surface-adaptive">
+          <span class="w-1.5 h-1.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D]"></span>
+          <span class="font-mono text-xs tracking-wide text-muted-adaptive">Android Release v1.0.5</span>
+        </div>
+
+        <!-- Centered Dynamically Morphing 3x3 Tactile CSS Grid Emblem -->
+        <div class="w-full flex items-center justify-center mb-7 sm:mb-10">
+          <div class="kinetic-emblem-shell" role="img" aria-label="NearGrid 3x3 Tactile Proximity Emblem">
+            <div class="emblem-cell emblem-cell-pulse-1"><span class="emblem-dot"></span></div>
+            <div class="emblem-cell"><span class="emblem-dot"></span></div>
+            <div class="emblem-cell emblem-cell-pulse-2"><span class="emblem-dot"></span></div>
+
+            <div class="emblem-cell"><span class="emblem-dot"></span></div>
+            <div class="emblem-cell emblem-cell-core"><span class="emblem-dot"></span></div>
+            <div class="emblem-cell"><span class="emblem-dot"></span></div>
+
+            <div class="emblem-cell emblem-cell-pulse-3"><span class="emblem-dot"></span></div>
+            <div class="emblem-cell"><span class="emblem-dot"></span></div>
+            <div class="emblem-cell emblem-cell-pulse-1"><span class="emblem-dot"></span></div>
+          </div>
+        </div>
+
+        <!-- Kinetic NEARGRID Display Title -->
+        <h1 class="hero-kinetic-title">
+          NEARGRID
+        </h1>
+
+        <!-- Editorial Serif + Sans Subtitle -->
+        <p class="mt-5 sm:mt-6 max-w-2xl text-base sm:text-xl md:text-2xl leading-snug text-muted-adaptive font-normal px-1">
+          A hyperlocal <span class="font-serif italic text-xl sm:text-2xl md:text-3xl text-[#111111] dark:text-[#F4F3EE]">neighbourhood network</span> to discover what’s nearby, coordinate with people around you, and build stronger local connections.
+        </p>
+
+        <!-- Primary Release Action Buttons -->
+        <div class="hero-cta-group mt-8 sm:mt-11">
+          <button
+            type="button"
+            data-trigger-download
+            class="btn-editorial inline-flex items-center justify-center gap-2.5 px-6 sm:px-7 py-4 rounded-2xl bg-[#111111] text-[#F5F4EF] dark:bg-[#F4F3EE] dark:text-[#0A0A0B] font-medium text-sm sm:text-base tracking-tight hover:opacity-90 cursor-pointer text-center"
+          >
+            <span class="w-2 h-2 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D] shrink-0"></span>
+            <span>Download NearGrid v1.0.5</span>
+          </button>
+
+          <button
+            id="hero-install-guide-btn"
+            type="button"
+            class="btn-editorial inline-flex items-center justify-center gap-2 px-6 sm:px-7 py-4 rounded-2xl border border-hairline bg-transparent hover:bg-black/5 dark:hover:bg-white/5 font-medium text-sm sm:text-base tracking-tight cursor-pointer text-center"
+          >
+            <span>Installation Guide</span>
+            <span class="font-mono text-xs opacity-70" aria-hidden="true">-&gt;</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 38s Typographic Marquee Strip (Pauses on Hover, Text Separators Only) -->
+    <section class="border-b border-hairline bg-surface-adaptive py-3.5" aria-label="Release Specifications">
+      <div class="marquee-wrapper">
+        <div class="marquee-track font-mono text-xs sm:text-[13px] tracking-[0.14em] uppercase text-muted-adaptive">
+          <span class="mx-5">ANDROID APP</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">HYPERLOCAL DISCOVERY</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">VERSION 1.0.4</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">COMMUNITY COORDINATION</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">LOCATION PRIVACY CONTROLS</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">GITHUB RELEASES</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+        </div>
+        <div class="marquee-track font-mono text-xs sm:text-[13px] tracking-[0.14em] uppercase text-muted-adaptive" aria-hidden="true">
+          <span class="mx-5">ANDROID APP</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">HYPERLOCAL DISCOVERY</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">VERSION 1.0.4</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">COMMUNITY COORDINATION</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">LOCATION PRIVACY CONTROLS</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+          <span class="mx-5">GITHUB RELEASES</span>
+          <span class="text-[#D9381E] dark:text-[#FF4D2D]">/</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 1: Interactive Neighbourhood Discovery Preview -->
+    <section class="border-b border-hairline">
+      <div class="editorial-container py-14 sm:py-22 md:py-24">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          <!-- Left Editorial Column -->
+          <div class="lg:col-span-6 space-y-5 sm:space-y-6 text-left">
+            <p class="font-mono text-xs uppercase tracking-[0.16em] text-muted-adaptive">
+              Neighbourhood Radar
+            </p>
+            <h2 class="section-heading font-display font-bold tracking-tight leading-[1.04]">
+              Your neighbourhood, <span class="font-serif italic font-normal text-4xl sm:text-6xl">within reach.</span>
+            </h2>
+            <p class="text-base sm:text-lg text-muted-adaptive leading-relaxed max-w-xl">
+              Explore nearby places and people through a live spatial view. Use the radar to understand what’s around you, then move into community actions to ask for help, offer or lend something, or host a meetup.
+            </p>
+
+            <!-- 2x2 App Technology and Release Grid -->
+            <div class="pt-3 grid grid-cols-2 border-t border-l border-hairline rounded-2xl overflow-hidden">
+              <div class="p-4 sm:p-5 border-r border-b border-hairline bg-surface-adaptive/50">
+                <div class="font-mono text-[11px] uppercase tracking-wider text-muted-adaptive">Latest Release</div>
+                <div class="mt-1 font-display font-bold text-lg sm:text-2xl">v1.0.5</div>
+              </div>
+              <div class="p-4 sm:p-5 border-r border-b border-hairline bg-surface-adaptive/50">
+                <div class="font-mono text-[11px] uppercase tracking-wider text-muted-adaptive">Platform</div>
+                <div class="mt-1 font-display font-bold text-lg sm:text-2xl">Android</div>
+              </div>
+              <div class="p-4 sm:p-5 border-r border-b border-hairline bg-surface-adaptive/50">
+                <div class="font-mono text-[11px] uppercase tracking-wider text-muted-adaptive">Technology</div>
+                <div class="mt-1 font-display font-bold text-lg sm:text-2xl">Kotlin · Jetpack Compose</div>
+              </div>
+              <div class="p-4 sm:p-5 border-r border-b border-hairline bg-surface-adaptive/50">
+                <div class="font-mono text-[11px] uppercase tracking-wider text-muted-adaptive">Backend</div>
+                <div class="mt-1 font-display font-bold text-lg sm:text-2xl">Firebase Auth · Firestore</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Interactive Android App Preview -->
+          <div class="lg:col-span-6 flex justify-center w-full">
+            <div class="w-full max-w-[350px] rounded-[2.5rem] p-2.5 sm:p-3 border-2 border-hairline bg-surface-adaptive shadow-xl">
+              <!-- Inner Android Screen -->
+              <div class="rounded-[2rem] border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B] overflow-hidden flex flex-col">
+                <!-- Android Status Bar & Camera Cutout -->
+                <div class="px-5 pt-3.5 pb-2.5 flex items-center justify-between text-[11px] font-mono text-muted-adaptive border-b border-hairline">
+                  <span>12:40</span>
+                  <span class="w-2.5 h-2.5 rounded-full bg-[#111111] dark:bg-[#222226]" aria-hidden="true"></span>
+                  <span>NEARBY • MAP</span>
+                </div>
+
+                <!-- App Top Header inside Device -->
+                <div class="px-5 py-3.5 flex items-center justify-between gap-2 border-b border-hairline">
+                  <div class="text-left">
+                    <div class="font-display font-bold text-sm tracking-tight leading-tight">NEARGRID</div>
+                    <div class="font-mono text-[10px] text-muted-adaptive mt-0.5">EXPLORE NEARBY</div>
+                  </div>
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-hairline font-mono text-[10px] shrink-0">
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D] animate-pulse"></span>
+                    <span id="device-status-pill">SAMPLE RADAR</span>
+                  </span>
+                </div>
+
+                <!-- Interactive 3x3 Neighbourhood Discovery Grid -->
+                <div class="p-4 sm:p-5 space-y-4">
+                  <div
+                    id="interactive-device-grid"
+                    class="relative aspect-square w-full rounded-2xl border border-hairline bg-surface-adaptive/60 grid grid-cols-3 grid-rows-3 p-2.5 sm:p-3 gap-2 sm:gap-2.5 overflow-hidden"
+                    role="group"
+                    aria-label="Interactive NearGrid Node Matrix"
+                  >
+                    <!-- 9 Interactive Nodes populated by JS -->
+                  </div>
+
+                  <!-- Selected Place Readout inside Device -->
+                  <div class="p-3.5 rounded-2xl border border-hairline bg-surface-adaptive space-y-2.5 text-left">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="font-mono text-[10px] uppercase tracking-wider text-muted-adaptive">Selected Place</span>
+                      <span id="telemetry-node-status" class="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded-md border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B]">
+                        ANCHOR RADAR
+                      </span>
+                    </div>
+                    <div class="flex items-baseline justify-between gap-2 pt-0.5">
+                      <div id="telemetry-node-name" class="font-display font-bold text-sm sm:text-base truncate">
+                        YOUR NEIGHBOURHOOD
+                      </div>
+                      <div id="telemetry-node-metrics" class="font-mono text-xs font-medium text-[#D9381E] dark:text-[#FF4D2D] shrink-0">
+                        LIVE DISCOVERY
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Android Gesture Navigation Bar -->
+                <div class="pb-3 pt-1 flex justify-center">
+                  <div class="w-24 h-1 rounded-full bg-black/20 dark:bg-white/20"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Core Capabilities Grid (Single-Column Mobile -> 3-Column Swiss Hairline Desktop) -->
+    <section class="border-b border-hairline">
+      <div class="editorial-container py-14 sm:py-22 md:py-24">
+        <div class="max-w-2xl mb-10 sm:mb-14 text-left">
+          <p class="font-mono text-xs uppercase tracking-[0.16em] text-muted-adaptive mb-3">
+            Technology
+          </p>
+          <h2 class="section-heading font-display font-bold tracking-tight leading-[1.04]">
+            Everything local life needs.
+          </h2>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 border-t border-l border-hairline rounded-3xl overflow-hidden text-left">
+          <!-- Pillar 1 -->
+          <article class="p-6 sm:p-8 lg:p-9 border-r border-b border-hairline flex flex-col justify-between bg-surface-adaptive/30 hover:bg-surface-adaptive/70 transition-colors">
+            <div>
+              <div class="w-9 h-9 rounded-xl border border-hairline grid grid-cols-2 grid-rows-2 p-2 gap-1 mb-7" aria-hidden="true">
+                <span class="rounded-[2px] bg-current"></span>
+                <span class="rounded-[2px] border border-current"></span>
+                <span class="rounded-[2px] border border-current"></span>
+                <span class="rounded-[2px] bg-current"></span>
+              </div>
+              <h3 class="font-display font-bold text-xl sm:text-2xl tracking-tight">
+                Neighbourhood <span class="font-serif italic font-normal text-2xl sm:text-3xl">Discovery</span>
+              </h3>
+              <p class="mt-3 text-sm sm:text-base text-muted-adaptive leading-relaxed">
+                Navigate Home, Map, Mesh Radar, Community, Inbox, and Profile. Discover nearby activity through spatial browsing and geohash-based neighbourhood boundaries.
+              </p>
+            </div>
+            <div class="mt-7 pt-4 border-t border-hairline font-mono text-xs text-muted-adaptive">
+              Map · Geohash · GPS
+            </div>
+          </article>
+
+          <!-- Pillar 2 -->
+          <article class="p-6 sm:p-8 lg:p-9 border-r border-b border-hairline flex flex-col justify-between bg-surface-adaptive/30 hover:bg-surface-adaptive/70 transition-colors">
+            <div>
+              <div class="w-9 h-9 rounded-xl border border-hairline flex items-center justify-center mb-7" aria-hidden="true">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D]"></span>
+              </div>
+              <h3 class="font-display font-bold text-xl sm:text-2xl tracking-tight">
+                Community <span class="font-serif italic font-normal text-2xl sm:text-3xl">Actions</span>
+              </h3>
+              <p class="mt-3 text-sm sm:text-base text-muted-adaptive leading-relaxed">
+                Turn nearby discovery into real-world coordination. Ask Need when you need something, Offer/Lend when you can help, or Host Meetup to bring neighbours together.
+              </p>
+            </div>
+            <div class="mt-7 pt-4 border-t border-hairline font-mono text-xs text-muted-adaptive">
+              Ask Need · Offer/Lend · Host Meetup
+            </div>
+          </article>
+
+          <!-- Pillar 3 -->
+          <article class="p-6 sm:p-8 lg:p-9 border-r border-b border-hairline flex flex-col justify-between bg-surface-adaptive/30 hover:bg-surface-adaptive/70 transition-colors">
+            <div>
+              <div class="w-9 h-9 rounded-xl border border-hairline flex items-center justify-center mb-7" aria-hidden="true">
+                <span class="w-3.5 h-5 rounded-[3px] border border-current block"></span>
+              </div>
+              <h3 class="font-display font-bold text-xl sm:text-2xl tracking-tight">
+                Privacy-First <span class="font-serif italic font-normal text-2xl sm:text-3xl">Controls</span>
+              </h3>
+              <p class="mt-3 text-sm sm:text-base text-muted-adaptive leading-relaxed">
+                Built for Android with Kotlin and Jetpack Compose, backed by Firebase Authentication and Cloud Firestore.
+              </p>
+            </div>
+            <div class="mt-7 pt-4 border-t border-hairline font-mono text-xs text-muted-adaptive">
+              Firebase Auth · Firestore Signed Package
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Release Package & Verification -->
+    <section id="release-package" class="border-b border-hairline">
+      <div class="editorial-container py-14 sm:py-22 md:py-24">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start text-left">
+          <!-- Release Verification Card -->
+          <div class="lg:col-span-7 rounded-3xl border border-hairline bg-surface-adaptive p-5 sm:p-8 lg:p-9">
+            <div class="flex flex-wrap items-center justify-between gap-3 pb-5 sm:pb-6 border-b border-hairline">
+              <div>
+                <p class="font-mono text-xs uppercase tracking-[0.14em] text-muted-adaptive">
+                  Android Application Package
+                </p>
+                <h2 class="mt-1.5 font-display font-bold text-xl sm:text-3xl tracking-tight hash-wrap">
+                  NearGrid.v1.0.5.apk
+                </h2>
+              </div>
+              <span class="px-3 py-1 rounded-full border border-hairline font-mono text-xs bg-[#F5F4EF] dark:bg-[#0A0A0B]">
+                GitHub Release
+              </span>
+            </div>
+
+            <!-- Technical Specs Rows -->
+            <div class="divide-y divide-[#DFDDD5] dark:divide-[#222226] font-mono text-xs sm:text-sm">
+              <div class="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <span class="text-muted-adaptive">Version</span>
+                <span>1.0.4</span>
+              </div>
+              <div class="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <span class="text-muted-adaptive">Platform</span>
+                <span>Android</span>
+              </div>
+              <div class="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+                <span class="text-muted-adaptive">Distribution Channel</span>
+                <span>GitHub Releases · Direct APK</span>
+              </div>
+              <div class="py-4 flex flex-col gap-2.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="text-muted-adaptive">GitHub Release</span>
+                  <button
+                    id="open-release-btn"
+                    type="button"
+                    class="btn-editorial inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B] text-xs hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer"
+                  >
+                    <span class="w-1.5 h-1.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D]"></span>
+                    <span id="open-release-label">Open GitHub Release</span>
+                  </button>
+                </div>
+                <a href="https://github.com/rkivln/neargrid/releases/tag/v1.0.5" target="_blank" rel="noopener noreferrer"
+                  class="block p-3.5 rounded-xl border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B] text-[11px] sm:text-xs hash-wrap text-muted-adaptive leading-relaxed hover:underline">
+                  github.com/rkivln/neargrid/releases/tag/v1.0.5
+                </a>
+              </div>
+            </div>
+
+            <!-- Action Row -->
+            <div class="mt-6 pt-6 border-t border-hairline flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+              <button
+                type="button"
+                data-trigger-download
+                class="btn-editorial flex-1 inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-2xl bg-[#111111] text-[#F5F4EF] dark:bg-[#F4F3EE] dark:text-[#0A0A0B] font-medium text-sm hover:opacity-90 cursor-pointer text-center"
+              >
+                <span class="w-2 h-2 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D] shrink-0"></span>
+                <span>Download NearGrid v1.0.5</span>
+              </button>
+
+              <button
+                id="open-install-guide-btn"
+                type="button"
+                class="btn-editorial inline-flex items-center justify-center gap-2 px-5 py-4 rounded-2xl border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B] text-sm font-medium hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer text-center"
+              >
+                <span>Installation Guide</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Concise v1.0 Changelog -->
+          <div class="lg:col-span-5 space-y-6">
+            <div>
+              <p class="font-mono text-xs uppercase tracking-[0.16em] text-muted-adaptive">
+                Release Notes
+              </p>
+              <h3 class="mt-2 font-display font-bold text-2xl sm:text-3xl tracking-tight">
+                What’s new in <span class="font-serif italic font-normal text-3xl sm:text-4xl">Version 1.0.4</span>
+              </h3>
+            </div>
+
+            <ul class="space-y-4 border-t border-hairline pt-6">
+              <li class="flex items-start gap-3.5">
+                <span class="mt-2 w-1.5 h-1.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D] shrink-0"></span>
+                <div>
+                  <div class="font-medium text-sm sm:text-base">Spatial Radar & Privacy Upgrade</div>
+                  <p class="text-xs sm:text-sm text-muted-adaptive mt-0.5 leading-relaxed">
+                    Introduces neighbourhood radar with live GPS tracking, geohash boundaries, and spatial discovery.
+                  </p>
+                </div>
+              </li>
+              <li class="flex items-start gap-3.5">
+                <span class="mt-2 w-1.5 h-1.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D] shrink-0"></span>
+                <div>
+                  <div class="font-medium text-sm sm:text-base">Mesh Radar & Community Broadcasts</div>
+                  <p class="text-xs sm:text-sm text-muted-adaptive mt-0.5 leading-relaxed">
+                    Dedicated neighbourhood broadcasts support Ask Need, Offer/Lend, and Host Meetup actions.
+                  </p>
+                </div>
+              </li>
+              <li class="flex items-start gap-3.5">
+                <span class="mt-2 w-1.5 h-1.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D] shrink-0"></span>
+                <div>
+                  <div class="font-medium text-sm sm:text-base">Location Privacy & App Updates</div>
+                  <p class="text-xs sm:text-sm text-muted-adaptive mt-0.5 leading-relaxed">
+                    Adds EXACT, APPROXIMATE, and NEIGHBORHOOD sharing levels, plus automated GitHub release detection, update banners, and manual update checks.
+                  </p>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Editorial Footer -->
+  <footer class="pb-28 pt-12">
+    <div class="editorial-container flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+      <div class="font-display font-extrabold text-lg tracking-tight uppercase">
+        NEARGRID
+      </div>
+      <div class="flex flex-col sm:flex-row items-center gap-3 sm:gap-5">
+        <a href="https://github.com/rkivln/neargrid" target="_blank" rel="noopener noreferrer" class="font-mono text-xs uppercase tracking-wider text-muted-adaptive hover:text-current">GitHub Repository</a>
+        <div class="font-serif italic text-lg sm:text-xl text-muted-adaptive">Crafted by Gokulan</div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Progressive Fixed Bottom Scroll Blur Overlay -->
+  <div class="bottom-scroll-blur" aria-hidden="true"></div>
+
+  <!-- Android APK Installation Guide -->
+  <div
+    id="download-modal"
+    class="fixed inset-0 z-50 hidden items-center justify-center p-4 sm:p-6 bg-black/50 backdrop-blur-sm"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="modal-title"
+  >
+    <div class="w-full max-w-lg rounded-3xl border border-hairline bg-[#F5F4EF] dark:bg-[#131316] p-5 sm:p-8 shadow-2xl text-left">
+      <div class="flex items-start justify-between gap-4 pb-5 border-b border-hairline">
+        <div>
+          <span class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-hairline font-mono text-[11px] bg-surface-adaptive">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D]"></span>
+            ANDROID RELEASE • v1.0.5
+          </span>
+          <h3 id="modal-title" class="mt-3 font-display font-bold text-xl sm:text-2xl tracking-tight">
+            Installing NearGrid v1.0.5
+          </h3>
+        </div>
+        <button
+          id="close-modal-btn"
+          type="button"
+          aria-label="Close installation guide"
+          class="px-3 py-1.5 rounded-full border border-hairline font-mono text-xs uppercase hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer shrink-0"
+        >
+          ESC
+        </button>
+      </div>
+
+      <div class="mt-5 space-y-4">
+        <p class="text-sm text-muted-adaptive leading-relaxed">
+          Download the latest NearGrid APK from GitHub, then follow these steps to install it on your Android device:
+        </p>
+
+        <ol class="space-y-3 font-sans text-sm">
+          <li class="p-3.5 rounded-2xl border border-hairline bg-surface-adaptive flex items-start gap-3.5">
+            <span class="font-mono text-xs font-medium px-2 py-1 rounded-lg border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B] shrink-0">01</span>
+            <span><strong>Download APK</strong> — Save <code class="font-mono text-xs">NearGrid.v1.0.5.apk</code> directly to your Android storage.</span>
+          </li>
+          <li class="p-3.5 rounded-2xl border border-hairline bg-surface-adaptive flex items-start gap-3.5">
+            <span class="font-mono text-xs font-medium px-2 py-1 rounded-lg border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B] shrink-0">02</span>
+            <span><strong>Allow Unknown Sources</strong> — Grant install permission to your browser or Files app when prompted.</span>
+          </li>
+          <li class="p-3.5 rounded-2xl border border-hairline bg-surface-adaptive flex items-start gap-3.5">
+            <span class="font-mono text-xs font-medium px-2 py-1 rounded-lg border border-hairline bg-[#F5F4EF] dark:bg-[#0A0A0B] shrink-0">03</span>
+            <span><strong>Install &amp; Launch</strong> — Tap Install and open NearGrid directly from your home screen.</span>
+          </li>
+        </ol>
+      </div>
+
+      <div class="mt-6 pt-5 border-t border-hairline flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-3">
+        <button
+          id="modal-open-release"
+          type="button"
+          class="btn-editorial px-4 py-3 rounded-xl border border-hairline font-mono text-xs hover:bg-black/5 dark:hover:bg-white/5 cursor-pointer text-center"
+        >
+          Open GitHub Release
+        </button>
+        <button
+          id="modal-done-btn"
+          type="button"
+          class="btn-editorial px-6 py-3 rounded-xl bg-[#111111] text-[#F5F4EF] dark:bg-[#F4F3EE] dark:text-[#0A0A0B] text-xs font-medium cursor-pointer text-center"
+        >
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Subtle Floating Toast Notification -->
+  <div
+    id="toast-notification"
+    class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 translate-y-3 transition-all duration-300 max-w-[90vw]"
+    role="status"
+    aria-live="polite"
+  >
+    <div class="px-4 py-2.5 rounded-full border border-hairline bg-[#111111] text-[#F5F4EF] dark:bg-[#F4F3EE] dark:text-[#0A0A0B] font-mono text-xs shadow-lg text-center truncate">
+      <span id="toast-message">Opening NearGrid GitHub release</span>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      // 1. Light (#F5F4EF) and Dark (#0A0A0B) Theme Toggle
+      const htmlEl = document.documentElement;
+      const themeToggleBtn = document.getElementById('theme-toggle');
+      const themeLabel = document.getElementById('theme-label');
+
+      function applyTheme(isDark) {
+        if (isDark) {
+          htmlEl.classList.add('dark');
+          themeLabel.textContent = 'LIGHT';
+        } else {
+          htmlEl.classList.remove('dark');
+          themeLabel.textContent = 'DARK';
+        }
+      }
+
+      const savedTheme = localStorage.getItem('neargrid-theme');
+      if (savedTheme === 'dark') {
+        applyTheme(true);
+      } else if (savedTheme === 'light') {
+        applyTheme(false);
+      } else {
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        applyTheme(prefersDark);
+      }
+
+      themeToggleBtn.addEventListener('click', () => {
+        const nextDark = !htmlEl.classList.contains('dark');
+        applyTheme(nextDark);
+        localStorage.setItem('neargrid-theme', nextDark ? 'dark' : 'light');
+      });
+
+      // 2. Interactive 3x3 Neighbourhood Discovery Preview
+      const gridContainer = document.getElementById('interactive-device-grid');
+      const nodeNameDisplay = document.getElementById('telemetry-node-name');
+      const nodeMetricsDisplay = document.getElementById('telemetry-node-metrics');
+      const nodeStatusDisplay = document.getElementById('telemetry-node-status');
+      const deviceStatusPill = document.getElementById('device-status-pill');
+
+      const nodesData = [
+        { id: 'N01', label: 'COMMUNITY PARK', dist: 'Place', ping: 'Nearby', status: 'LOCAL PLACE' },
+        { id: 'N02', label: 'CORNER CAFE', dist: 'Place', ping: 'Nearby', status: 'LOCAL PLACE' },
+        { id: 'N03', label: 'GROCERY STORE', dist: 'Place', ping: 'Nearby', status: 'LOCAL PLACE' },
+        { id: 'N04', label: 'NEIGHBOURHOOD HUB', dist: 'Community', ping: 'Active', status: 'COMMUNITY' },
+        { id: 'N05', label: 'YOUR NEIGHBOURHOOD', dist: 'You', ping: 'You', status: 'YOUR AREA' },
+        { id: 'N06', label: 'LOCAL LIBRARY', dist: 'Place', ping: 'Nearby', status: 'LOCAL PLACE' },
+        { id: 'N07', label: 'MEETUP POINT', dist: 'Community', ping: 'Nearby', status: 'COMMUNITY' },
+        { id: 'N08', label: 'NEIGHBOURHOOD MARKET', dist: 'Place', ping: 'Nearby', status: 'LOCAL PLACE' },
+        { id: 'N09', label: 'COMMUNITY SPACE', dist: 'Community', ping: 'Nearby', status: 'COMMUNITY' },
+      ];
+
+      let activeIndex = 4; // Center Origin N05
+
+      function renderDeviceGrid() {
+        gridContainer.innerHTML = '';
+        nodesData.forEach((node, index) => {
+          const isSelected = index === activeIndex;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.setAttribute('aria-label', `Inspect node ${node.label}`);
+          btn.className = [
+            'relative rounded-xl border border-hairline flex flex-col items-center justify-center p-1.5 transition-all duration-200 cursor-pointer select-none focus:outline-none',
+            isSelected
+              ? 'bg-[#111111] text-[#F5F4EF] dark:bg-[#F4F3EE] dark:text-[#0A0A0B] shadow-sm scale-[0.98]'
+              : 'bg-[#F5F4EF]/85 dark:bg-[#0A0A0B]/85 hover:bg-black/5 dark:hover:bg-white/5',
+          ].join(' ');
+
+          const dotClass = isSelected
+            ? 'w-2 h-2 rounded-full bg-[#D9381E] dark:bg-[#FF4D2D]'
+            : 'w-1.5 h-1.5 rounded-full bg-current opacity-40';
+
+          btn.innerHTML = `
+            <span class="${dotClass}"></span>
+            <span class="mt-1.5 font-mono text-[10px] leading-none tracking-wider">${node.id}</span>
+            <span class="mt-1 font-mono text-[9px] leading-none opacity-65">${node.dist}</span>
+          `;
+
+          btn.addEventListener('click', () => {
+            activeIndex = index;
+            nodeNameDisplay.textContent = node.label;
+            nodeMetricsDisplay.textContent = `${node.dist} • ${node.ping}`;
+            nodeStatusDisplay.textContent = node.status;
+            deviceStatusPill.textContent = index === 4 ? 'RADAR' : node.id;
+            renderDeviceGrid();
+            triggerCellRipple(btn);
+          });
+
+          gridContainer.appendChild(btn);
+        });
+      }
+
+      function triggerCellRipple(targetBtn) {
+        const ripple = document.createElement('span');
+        ripple.className =
+          'device-ripple-circle pointer-events-none absolute w-9 h-9 rounded-full border border-[#D9381E] dark:border-[#FF4D2D]';
+        targetBtn.appendChild(ripple);
+        setTimeout(() => {
+          if (ripple.parentNode) ripple.parentNode.removeChild(ripple);
+        }, 800);
+      }
+
+      renderDeviceGrid();
+
+      // 3. Toast Notification Helper
+      const toastEl = document.getElementById('toast-notification');
+      const toastMsg = document.getElementById('toast-message');
+      let toastTimer = null;
+
+      function showToast(message) {
+        toastMsg.textContent = message;
+        toastEl.classList.remove('opacity-0', 'translate-y-3');
+        toastEl.classList.add('opacity-100', 'translate-y-0');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.add('opacity-0', 'translate-y-3');
+          toastEl.classList.remove('opacity-100', 'translate-y-0');
+        }, 2600);
+      }
+
+      // 4. Open the verified GitHub release page (no checksum is published here)
+      const RELEASE_URL = 'https://github.com/rkivln/neargrid/releases/tag/v1.0.5';
+      const APK_URL = 'https://github.com/rkivln/neargrid/releases/download/v1.0.5/NearGrid.v1.0.5.apk';
+      const copyShaBtn = document.getElementById('open-release-btn');
+      const modalCopyShaBtn = document.getElementById('modal-open-release');
+
+      function openReleasePage() {
+        window.open(RELEASE_URL, '_blank', 'noopener,noreferrer');
+      }
+
+      copyShaBtn.addEventListener('click', openReleasePage);
+      modalCopyShaBtn.addEventListener('click', openReleasePage);
+
+      // 5. APK Download Trigger & Interactive 3-Step Sideload Installation Modal
+      const modal = document.getElementById('download-modal');
+      const closeModalBtn = document.getElementById('close-modal-btn');
+      const modalDoneBtn = document.getElementById('modal-done-btn');
+      const openGuideBtn = document.getElementById('open-install-guide-btn');
+      const heroGuideBtn = document.getElementById('hero-install-guide-btn');
+      const downloadTriggers = document.querySelectorAll('[data-trigger-download]');
+
+      function openModal() {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+
+      function closeModal() {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+
+      downloadTriggers.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          window.location.href = APK_URL;
+        });
+      });
+
+      openGuideBtn.addEventListener('click', () => openModal());
+      heroGuideBtn.addEventListener('click', () => openModal());
+      closeModalBtn.addEventListener('click', closeModal);
+      modalDoneBtn.addEventListener('click', closeModal);
+
+      modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && !modal.classList.contains('hidden')) {
+          closeModal();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
