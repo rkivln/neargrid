@@ -21,10 +21,14 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.model.CommunityIssue
 import com.example.data.model.GridCell
+import com.example.data.model.NeighborPost
 import com.example.data.remote.FirebaseBootstrap
 import com.example.ui.NavigationDestination
+import com.example.ui.components.CreateIntentSheet
 import com.example.ui.components.LiquidGlassBottomBar
+import com.example.ui.screens.ActivityScreen
 import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NearbyControlsBar
@@ -67,7 +71,7 @@ class HomeAndRecoveryComposeTest {
                         centerLat = 11.93,
                         centerLng = 79.83
                     ),
-                    discoveryRadiusMeters = 800,
+                    discoveryRadiusMeters = 1000,
                     gpsEnabled = true,
                     latitude = 11.93,
                     longitude = 79.83,
@@ -78,6 +82,7 @@ class HomeAndRecoveryComposeTest {
                     selectedCategory = "ALL",
                     onCellClick = {},
                     onGpsToggle = {},
+                    onProfileClick = {},
                     onRadiusChange = {},
                     onFilterChange = {},
                     onCategoryChange = {},
@@ -88,6 +93,8 @@ class HomeAndRecoveryComposeTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("home_filter_menu_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("top_profile_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("watch_chip_safety").assertIsDisplayed()
         composeTestRule.onNodeWithTag("fab_create_post").assertIsDisplayed()
     }
 
@@ -95,7 +102,7 @@ class HomeAndRecoveryComposeTest {
     fun homeScreen_burgerSortAndFilterSheetOpensAndSwitchesModesWithoutCrash() {
         var selectedFilter by mutableStateOf("ALL")
         var selectedCategory by mutableStateOf("ALL")
-        var selectedRadius by mutableIntStateOf(800)
+        var selectedRadius by mutableIntStateOf(1000)
 
         composeTestRule.setContent {
             NearGridTheme {
@@ -139,10 +146,10 @@ class HomeAndRecoveryComposeTest {
         composeTestRule.onNodeWithTag("feed_mode_block").assertIsDisplayed()
         composeTestRule.onNodeWithTag("feed_mode_nearby").assertIsDisplayed()
 
-        // Selecting a post filter updates state and closes the sheet cleanly
-        composeTestRule.onNodeWithTag("filter_pill_need").performClick()
+        // Selecting a watch scope updates state and closes the sheet cleanly
+        composeTestRule.onNodeWithTag("filter_pill_safety").performClick()
         composeTestRule.waitForIdle()
-        assertEquals("NEED", selectedFilter)
+        assertEquals("SAFETY", selectedFilter)
         composeTestRule.onNodeWithTag("home_filter_sheet").assertDoesNotExist()
 
         // Re-open the burger sheet and verify Reset & Closest First sort switching
@@ -152,10 +159,97 @@ class HomeAndRecoveryComposeTest {
         composeTestRule.onNodeWithTag("feed_mode_nearby").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithText("Nearby Distance Feed").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Closest Alerts & Help").assertIsDisplayed()
         composeTestRule.onNodeWithTag("feed_mode_grid").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Block Feed").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Nearby Watch").assertIsDisplayed()
+    }
+
+    @Test
+    fun activityScreen_filtersLifecycleSegmentsAndAdvancesStates() {
+        var advancedIssueId = ""
+        var resolvedPostId = ""
+        val sampleIssue = CommunityIssue(
+            id = "issue_1",
+            title = "Crosswalk Signal Dark",
+            description = "Pedestrian beacon out at corner",
+            category = "SAFETY",
+            status = "REPORTED",
+            locationSnippet = "4th Ave & Pine",
+            reporterId = "user_me",
+            reporterName = "Me"
+        )
+        val samplePost = NeighborPost(
+            id = "post_1",
+            userId = "user_me",
+            authorName = "Me",
+            authorCellId = "cell_test",
+            type = "NEED",
+            title = "Need cones for downed branch",
+            description = "Blocking north lane",
+            category = "HELP",
+            urgency = "URGENT",
+            status = "ACTIVE"
+        )
+
+        composeTestRule.setContent {
+            NearGridTheme {
+                ActivityScreen(
+                    issues = listOf(sampleIssue),
+                    posts = listOf(samplePost),
+                    currentUserId = "user_me",
+                    onToggleIssueUpvote = {},
+                    onAdvanceIssueStatus = { advancedIssueId = it.id },
+                    onConnectPost = {},
+                    onResolvePost = { resolvedPostId = it },
+                    onOpenCreateDialog = {}
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("activity_tab_mine").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("advance_issue_issue_1").performClick()
+        assertEquals("issue_1", advancedIssueId)
+
+        composeTestRule.onNodeWithTag("resolve_post_post_1").performScrollTo().performClick()
+        assertEquals("post_1", resolvedPostId)
+    }
+
+    @Test
+    fun createIntentSheet_quickTemplateDispatchesAlertInOneStep() {
+        var createdTitle = ""
+        var createdLocation = ""
+        var createdCategory = ""
+
+        composeTestRule.setContent {
+            NearGridTheme {
+                CreateIntentSheet(
+                    initialType = "ISSUE",
+                    defaultAreaName = "4th Ave & Pine",
+                    onDismiss = {},
+                    onCreateNeed = { _, _, _, _, _, _, _ -> },
+                    onCreateOffer = { _, _, _, _, _, _ -> },
+                    onCreateIssue = { title, _, location, category, _, _ ->
+                        createdTitle = title
+                        createdLocation = location
+                        createdCategory = category
+                    }
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_template_lighting").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("submit_action_button").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
+        assertEquals("Streetlight outage on corner", createdTitle)
+        assertEquals("4th Ave & Pine", createdLocation)
+        assertEquals("LIGHTING", createdCategory)
     }
 
     @Test
@@ -251,7 +345,7 @@ class HomeAndRecoveryComposeTest {
 
     @Test
     fun liquidGlassBottomBar_rendersClearActivePillAndSwitchesTabs() {
-        var currentDestination by mutableStateOf(NavigationDestination.HOME)
+        var currentDestination by mutableStateOf(NavigationDestination.NEARBY)
 
         composeTestRule.setContent {
             NearGridTheme {
@@ -266,11 +360,10 @@ class HomeAndRecoveryComposeTest {
                     LiquidGlassBottomBar(
                         backdrop = backdrop,
                         destinations = listOf(
-                            NavigationDestination.HOME,
+                            NavigationDestination.NEARBY,
                             NavigationDestination.MAP,
-                            NavigationDestination.RADAR,
-                            NavigationDestination.INBOX,
-                            NavigationDestination.PROFILE
+                            NavigationDestination.ACTIVITY,
+                            NavigationDestination.INBOX
                         ),
                         currentDestination = currentDestination,
                         onSelectDestination = { currentDestination = it },
@@ -285,9 +378,9 @@ class HomeAndRecoveryComposeTest {
         composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
 
         // Tap navigation switches destination smoothly
-        composeTestRule.onNodeWithTag("nav_item_radar").performClick()
+        composeTestRule.onNodeWithTag("nav_item_activity").performClick()
         composeTestRule.waitForIdle()
-        assertEquals(NavigationDestination.RADAR, currentDestination)
+        assertEquals(NavigationDestination.ACTIVITY, currentDestination)
         composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
 
         // Horizontal swipe scrub switches destination with momentum settle without crashes
@@ -295,14 +388,14 @@ class HomeAndRecoveryComposeTest {
             swipeRight()
         }
         composeTestRule.waitForIdle()
-        assertEquals(NavigationDestination.PROFILE, currentDestination)
+        assertEquals(NavigationDestination.INBOX, currentDestination)
         composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("bottom_nav_bar").performTouchInput {
             swipeLeft()
         }
         composeTestRule.waitForIdle()
-        assertEquals(NavigationDestination.HOME, currentDestination)
+        assertEquals(NavigationDestination.NEARBY, currentDestination)
         composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
     }
 }

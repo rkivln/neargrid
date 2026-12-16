@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -59,8 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
-import com.example.ui.theme.AmberGlow
-import com.example.ui.theme.AuraKickerStyle
 import com.example.ui.theme.CobaltGlow
 import com.example.ui.theme.CobaltSoft
 import com.example.ui.theme.DarkGlassCard
@@ -74,31 +74,38 @@ import com.example.ui.theme.FieryCoralGlow
 import com.example.ui.theme.FieryCoralSoft
 import com.example.ui.theme.HairlineGlassBorder
 import com.example.ui.theme.MutedSlate
-import com.example.ui.theme.ObsidianBlack
 import com.example.ui.theme.ObsidianCanvas
 import com.example.ui.theme.ObsidianInk
 import com.example.ui.theme.OutfitFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.PureWhite
 import com.example.ui.theme.SubtleGlassDivider
+import com.example.ui.theme.AuraKickerStyle
+
+private data class QuickAlertTemplate(
+    val label: String,
+    val title: String,
+    val category: String
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CreateIntentSheet(
     initialType: String,
+    defaultAreaName: String = "",
     onDismiss: () -> Unit,
     onCreateNeed: (title: String, desc: String, category: String, urgency: String, expiryHours: Int, mediaUris: List<String>, mediaTypes: List<String>) -> Unit,
     onCreateOffer: (title: String, desc: String, category: String, expiryHours: Int, mediaUris: List<String>, mediaTypes: List<String>) -> Unit,
     onCreateIssue: (title: String, desc: String, location: String, category: String, mediaUris: List<String>, mediaTypes: List<String>) -> Unit,
-    onCreateMeetup: (title: String, desc: String, category: String, hours: Int, mediaUris: List<String>, mediaTypes: List<String>) -> Unit
+    onCreateMeetup: (title: String, desc: String, category: String, hours: Int, mediaUris: List<String>, mediaTypes: List<String>) -> Unit = { _, _, _, _, _, _ -> }
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // 0 = Alert / Civic Issue (default), 1 = Need Help, 2 = Offer Help
     var selectedTab by remember {
         mutableIntStateOf(
             when (initialType) {
-                "OFFER" -> 1
-                "ISSUE" -> 2
-                "MEETUP" -> 3
+                "NEED" -> 1
+                "OFFER" -> 2
                 else -> 0
             }
         )
@@ -106,9 +113,10 @@ fun CreateIntentSheet(
 
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var locationOrSpot by remember { mutableStateOf("") }
-    var selectedCategory by remember { mutableStateOf("TOOLS") }
-    var selectedUrgency by remember { mutableStateOf("NORMAL") }
+    var locationOrSpot by remember(defaultAreaName) { mutableStateOf(defaultAreaName) }
+    var selectedIssueCategory by remember { mutableStateOf("SAFETY") }
+    var selectedPostCategory by remember { mutableStateOf("HELP") }
+    var selectedUrgency by remember { mutableStateOf("URGENT") }
     var selectedExpiryHours by remember { mutableIntStateOf(24) }
 
     val mediaUris = remember { mutableStateListOf<String>() }
@@ -127,7 +135,17 @@ fun CreateIntentSheet(
         }
     }
 
-    val categories = listOf("TOOLS", "HOUSEHOLD", "HELP", "STUDY", "SPORTS")
+    val issueTemplates = remember {
+        listOf(
+            QuickAlertTemplate("Safety Watch", "Safety concern reported near block", "SAFETY"),
+            QuickAlertTemplate("Streetlight Out", "Streetlight outage on corner", "LIGHTING"),
+            QuickAlertTemplate("Road Hazard", "Road obstruction / pothole hazard", "ROADS"),
+            QuickAlertTemplate("Sanitation", "Overflowing bin or debris cleanup", "SANITATION")
+        )
+    }
+
+    val issueCategories = listOf("SAFETY", "LIGHTING", "ROADS", "SANITATION", "PARKS", "OTHER")
+    val postCategories = listOf("HELP", "TOOLS", "HOUSEHOLD", "STUDY", "SPORTS")
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -151,20 +169,24 @@ fun CreateIntentSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "NEW DISPATCH",
+                        text = "1-STEP DISPATCH",
                         style = AuraKickerStyle,
-                        color = CobaltGlow
+                        color = if (selectedTab == 0) FieryCoralGlow else CobaltGlow
                     )
                     Text(
-                        text = "New neighborhood post",
+                        text = when (selectedTab) {
+                            0 -> "Report Safety or Civic Alert"
+                            1 -> "Request Neighbor Help"
+                            else -> "Offer Local Support"
+                        },
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
+                        fontSize = 22.sp,
                         color = PureWhite
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Coordinate directly with nearby residents",
+                        text = "Published live to nearby neighbors with stage tracking",
                         fontFamily = PlusJakartaFontFamily,
                         fontSize = 12.sp,
                         color = MutedSlate
@@ -174,6 +196,7 @@ fun CreateIntentSheet(
                     icon = Icons.Default.Close,
                     contentDescription = "Close",
                     onClick = onDismiss,
+                    size = 48.dp,
                     modifier = Modifier.testTag("close_create_sheet")
                 )
             }
@@ -182,7 +205,7 @@ fun CreateIntentSheet(
             HorizontalDivider(thickness = 1.dp, color = SubtleGlassDivider)
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Capsule Segmented Action Tabs
+            // 3-Mode Quick Selector: Alert (default) | Need | Offer
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = CircleShape,
@@ -195,23 +218,22 @@ fun CreateIntentSheet(
                         .padding(4.dp),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    val tabs = listOf("Need", "Offer", "Civic", "Meetup")
+                    val tabs = listOf("Alert / Civic", "Need Help", "Offer Help")
                     tabs.forEachIndexed { idx, label ->
                         val isSelected = selectedTab == idx
                         val activeBg = when (idx) {
                             0 -> FieryCoral
-                            1 -> EmeraldMint
-                            2 -> AmberGlow
-                            else -> ElectricCobalt
+                            1 -> ElectricCobalt
+                            else -> EmeraldMint
                         }
-                        val activeTextColor = if (idx == 2) ObsidianBlack else PureWhite
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(CircleShape)
                                 .background(if (isSelected) activeBg else Color.Transparent)
                                 .clickable { selectedTab = idx }
-                                .padding(vertical = 9.dp),
+                                .testTag("dispatch_mode_tab_$idx"),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -219,7 +241,7 @@ fun CreateIntentSheet(
                                 fontFamily = PlusJakartaFontFamily,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 fontSize = 12.sp,
-                                color = if (isSelected) activeTextColor else MutedSlate
+                                color = if (isSelected) PureWhite else MutedSlate
                             )
                         }
                     }
@@ -228,7 +250,7 @@ fun CreateIntentSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Privacy Guarantee Card
+            // Privacy Guarantee Banner
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = EmeraldSoft,
@@ -247,7 +269,7 @@ fun CreateIntentSheet(
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "Zero address leak: Only your neighborhood cell and fuzzy distance band (< 400m) will be shown.",
+                        text = "Privacy shield active: Your exact home address is never exposed.",
                         fontFamily = PlusJakartaFontFamily,
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
@@ -256,7 +278,47 @@ fun CreateIntentSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
+
+            if (selectedTab == 0) {
+                Text(
+                    text = "QUICK TEMPLATES",
+                    style = AuraKickerStyle,
+                    color = MutedSlate
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(issueTemplates) { tpl ->
+                        Surface(
+                            shape = CircleShape,
+                            color = CobaltSoft,
+                            border = BorderStroke(1.dp, ElectricCobalt.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    title = tpl.title
+                                    selectedIssueCategory = tpl.category
+                                }
+                                .testTag("quick_template_${tpl.category.lowercase()}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                            ) {
+                                Text(
+                                    text = tpl.label,
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 12.sp,
+                                    color = PureWhite
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(14.dp))
+            }
 
             val darkFieldColors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = ElectricCobalt,
@@ -275,10 +337,9 @@ fun CreateIntentSheet(
                 label = {
                     Text(
                         when (selectedTab) {
-                            0 -> "What do you need? (e.g. 16ft ladder, Calculus tutor)"
-                            1 -> "What are you offering? (e.g. Power drill, Stroller)"
-                            2 -> "What is the civic issue? (e.g. Streetlamp out)"
-                            else -> "Meetup title (e.g. Saturday Cricket, Book swap)"
+                            0 -> "Alert or issue headline (e.g. Streetlamp out on 4th Ave)"
+                            1 -> "What help do you need?"
+                            else -> "What support or resource can you offer?"
                         },
                         fontFamily = PlusJakartaFontFamily,
                         fontSize = 12.sp
@@ -297,23 +358,23 @@ fun CreateIntentSheet(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Details, availability or context", fontFamily = PlusJakartaFontFamily, fontSize = 12.sp) },
+                label = { Text("Context, landmarks or safety notes (optional)", fontFamily = PlusJakartaFontFamily, fontSize = 12.sp) },
                 colors = darkFieldColors,
                 shape = RoundedCornerShape(18.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("create_desc_input"),
-                minLines = 3,
-                maxLines = 5
+                minLines = 2,
+                maxLines = 4
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            if (selectedTab == 2) {
+            if (selectedTab == 0) {
                 OutlinedTextField(
                     value = locationOrSpot,
                     onValueChange = { locationOrSpot = it },
-                    label = { Text("Approximate location (e.g. Elm St & 4th Cross)", fontFamily = PlusJakartaFontFamily, fontSize = 12.sp) },
+                    label = { Text("Cross street or area snippet", fontFamily = PlusJakartaFontFamily, fontSize = 12.sp) },
                     colors = darkFieldColors,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
@@ -321,7 +382,7 @@ fun CreateIntentSheet(
                         .testTag("create_location_input"),
                     singleLine = true
                 )
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
             Text(
@@ -330,23 +391,17 @@ fun CreateIntentSheet(
                 color = MutedSlate
             )
             Spacer(modifier = Modifier.height(6.dp))
+            val activeCategories = if (selectedTab == 0) issueCategories else postCategories
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                itemsIndexed(categories) { _, cat ->
-                    val isSelected = selectedCategory == cat
-                    val icon = getCategoryIcon(cat)
+                itemsIndexed(activeCategories) { _, cat ->
+                    val isSelected = if (selectedTab == 0) selectedIssueCategory == cat else selectedPostCategory == cat
                     FilterChip(
                         selected = isSelected,
-                        onClick = { selectedCategory = cat },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = if (isSelected) CobaltGlow else MutedSlate
-                            )
+                        onClick = {
+                            if (selectedTab == 0) selectedIssueCategory = cat else selectedPostCategory = cat
                         },
                         label = {
                             Text(
@@ -368,14 +423,16 @@ fun CreateIntentSheet(
                             selected = isSelected
                         ),
                         shape = CircleShape,
-                        modifier = Modifier.testTag("category_chip_$cat")
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("category_chip_$cat")
                     )
                 }
             }
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            if (selectedTab == 0) {
+            if (selectedTab == 1) {
                 Text(
                     text = "URGENCY LEVEL",
                     style = AuraKickerStyle,
@@ -383,7 +440,7 @@ fun CreateIntentSheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("NORMAL" to "Normal", "TIME_SENSITIVE" to "Time-sensitive", "URGENT" to "Urgent").forEach { (urg, label) ->
+                    listOf("NORMAL" to "Normal", "TIME_SENSITIVE" to "Soon", "URGENT" to "Urgent").forEach { (urg, label) ->
                         val isSelected = selectedUrgency == urg
                         FilterChip(
                             selected = isSelected,
@@ -407,14 +464,15 @@ fun CreateIntentSheet(
                                 enabled = true,
                                 selected = isSelected
                             ),
-                            shape = CircleShape
+                            shape = CircleShape,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
                 }
                 Spacer(modifier = Modifier.height(14.dp))
             }
 
-            if (selectedTab != 2) {
+            if (selectedTab != 0) {
                 Text(
                     text = "AUTO-EXPIRES AFTER",
                     style = AuraKickerStyle,
@@ -422,7 +480,7 @@ fun CreateIntentSheet(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(6 to "6 hours", 24 to "24 hours", 72 to "3 days").forEach { (hours, label) ->
+                    listOf(6 to "6h", 24 to "24h", 72 to "3d").forEach { (hours, label) ->
                         val isSelected = selectedExpiryHours == hours
                         FilterChip(
                             selected = isSelected,
@@ -446,22 +504,16 @@ fun CreateIntentSheet(
                                 enabled = true,
                                 selected = isSelected
                             ),
-                            shape = CircleShape
+                            shape = CircleShape,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
             }
 
-            Text(
-                text = "PHOTOS & VIDEOS",
-                style = AuraKickerStyle,
-                color = MutedSlate
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-
             GlassSecondaryPillButton(
-                text = if (mediaUris.isEmpty()) "Attach Photos or Videos" else "Add More Media (${mediaUris.size}/5)",
+                text = if (mediaUris.isEmpty()) "Attach Photo or Clip" else "Add Media (${mediaUris.size}/5)",
                 icon = Icons.Default.AddPhotoAlternate,
                 onClick = {
                     photoPickerLauncher.launch(
@@ -515,7 +567,7 @@ fun CreateIntentSheet(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
                                     .padding(4.dp)
-                                    .size(20.dp)
+                                    .size(24.dp)
                                     .clip(CircleShape)
                                     .background(ObsidianCanvas.copy(alpha = 0.85f))
                                     .clickable {
@@ -540,49 +592,44 @@ fun CreateIntentSheet(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(DarkGlassCard)
-                    .border(1.dp, HairlineGlassBorder, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(FieryCoral)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
-                Text(
-                    text = "Live GPS coordinates will be attached for exact distance calculation to nearby neighbors.",
-                    fontFamily = PlusJakartaFontFamily,
-                    fontSize = 11.sp,
-                    color = MutedSlate,
-                    lineHeight = 16.sp
-                )
-            }
-
-            WhiteHeroPillButton(
+            PillPrimaryButton(
                 text = when (selectedTab) {
-                    0 -> "Post Need to Neighbors"
-                    1 -> "Publish Resource Offer"
-                    2 -> "Submit Civic Issue"
-                    else -> "Publish Neighborhood Meetup"
+                    0 -> "Publish Alert to Watch"
+                    1 -> "Post Help Request"
+                    else -> "Publish Help Offer"
                 },
+                useCoral = selectedTab == 0,
                 enabled = title.isNotBlank(),
                 onClick = {
                     if (title.isNotBlank()) {
                         val urisList = mediaUris.toList()
                         val typesList = mediaTypes.toList()
                         when (selectedTab) {
-                            0 -> onCreateNeed(title, description, selectedCategory, selectedUrgency, selectedExpiryHours, urisList, typesList)
-                            1 -> onCreateOffer(title, description, selectedCategory, selectedExpiryHours, urisList, typesList)
-                            2 -> onCreateIssue(title, description, locationOrSpot.ifBlank { "Nearby street block" }, selectedCategory, urisList, typesList)
-                            3 -> onCreateMeetup(title, description, selectedCategory, selectedExpiryHours, urisList, typesList)
+                            0 -> onCreateIssue(
+                                title.trim(),
+                                description.trim(),
+                                locationOrSpot.trim().ifBlank { defaultAreaName.ifBlank { "Nearby street block" } },
+                                selectedIssueCategory,
+                                urisList,
+                                typesList
+                            )
+                            1 -> onCreateNeed(
+                                title.trim(),
+                                description.trim(),
+                                selectedPostCategory,
+                                selectedUrgency,
+                                selectedExpiryHours,
+                                urisList,
+                                typesList
+                            )
+                            else -> onCreateOffer(
+                                title.trim(),
+                                description.trim(),
+                                selectedPostCategory,
+                                selectedExpiryHours,
+                                urisList,
+                                typesList
+                            )
                         }
                     }
                 },

@@ -79,6 +79,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -285,6 +286,39 @@ fun LimeMetricPanel(
  * Minimalist Aura Top Neighborhood Bar with circular outline icon controls.
  */
 @Composable
+fun TopProfileAvatarButton(
+    initials: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .testTag("top_profile_button"),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(CobaltHeroGradient)
+                .border(1.5.dp, PureWhite.copy(alpha = 0.42f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = initials.take(2).uppercase().ifBlank { "NG" },
+                fontFamily = OutfitFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = PureWhite
+            )
+        }
+    }
+}
+
+@Composable
 fun TopNeighborhoodBar(
     currentCell: GridCell?,
     discoveryRadiusMeters: Int,
@@ -295,6 +329,8 @@ fun TopNeighborhoodBar(
     onOpenMapClick: (() -> Unit)? = null,
     onShowQrClick: (() -> Unit)? = null,
     onScanQrClick: (() -> Unit)? = null,
+    onProfileClick: (() -> Unit)? = null,
+    userInitials: String = "NG",
     modifier: Modifier = Modifier
 ) {
     var actionsExpanded by remember { mutableStateOf(false) }
@@ -344,12 +380,12 @@ fun TopNeighborhoodBar(
                         text = if (isLocating) "Acquiring Block..." else currentCell?.name ?: "Local Sector",
                         fontFamily = OutfitFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 24.sp,
-                        lineHeight = 28.sp,
+                        fontSize = 23.sp,
+                        lineHeight = 27.sp,
                         color = PureWhite,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.widthIn(max = 240.dp)
+                        modifier = Modifier.widthIn(max = 220.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
@@ -370,12 +406,24 @@ fun TopNeighborhoodBar(
                 }
             }
 
-            CircularOutlineIconButton(
-                icon = if (actionsExpanded) Icons.Default.Close else Icons.Default.Tune,
-                contentDescription = "Quick Actions",
-                onClick = { actionsExpanded = !actionsExpanded },
-                modifier = Modifier.testTag("top_bar_actions_toggle")
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CircularOutlineIconButton(
+                    icon = if (actionsExpanded) Icons.Default.Close else Icons.Default.Tune,
+                    contentDescription = "Quick Actions",
+                    onClick = { actionsExpanded = !actionsExpanded },
+                    size = 44.dp,
+                    modifier = Modifier.testTag("top_bar_actions_toggle")
+                )
+                if (onProfileClick != null) {
+                    TopProfileAvatarButton(
+                        initials = userInitials,
+                        onClick = onProfileClick
+                    )
+                }
+            }
         }
 
         AnimatedVisibility(
@@ -961,7 +1009,7 @@ fun PostCard(
                             IconButton(
                                 onClick = { showOptionsMenu = true },
                                 modifier = Modifier
-                                    .size(34.dp)
+                                    .size(48.dp)
                                     .testTag("post_overflow_menu_${post.id}")
                             ) {
                                 Icon(

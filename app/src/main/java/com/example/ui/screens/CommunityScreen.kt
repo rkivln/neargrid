@@ -579,15 +579,25 @@ fun NoticeCard(notice: CommunityNotice) {
 fun IssueCard(
     issue: CommunityIssue,
     onUpvote: () -> Unit,
-    onAdvanceStatus: () -> Unit
+    onAdvanceStatus: () -> Unit,
+    onContactReporter: (() -> Unit)? = null,
+    currentUserId: String? = null
 ) {
+    val isSafety = issue.category.equals("SAFETY", ignoreCase = true)
+    val categoryAccent = if (isSafety) FieryCoralGlow else AmberLight
+    val categoryBg = if (isSafety) FieryCoralSoft else ElevatedGlassSurface
+    val categoryBorder = if (isSafety) FieryCoral.copy(alpha = 0.55f) else HairlineGlassBorder
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("issue_card_${issue.id}"),
         shape = RoundedCornerShape(24.dp),
         color = DarkGlassCard,
-        border = BorderStroke(1.dp, HairlineGlassBorder)
+        border = BorderStroke(
+            1.dp,
+            if (isSafety && issue.status != "RESOLVED") FieryCoral.copy(alpha = 0.45f) else HairlineGlassBorder
+        )
     ) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(
@@ -597,15 +607,15 @@ fun IssueCard(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = ElevatedGlassSurface,
-                    border = BorderStroke(1.dp, HairlineGlassBorder)
+                    color = categoryBg,
+                    border = BorderStroke(1.dp, categoryBorder)
                 ) {
                     Text(
                         text = issue.category.lowercase().replaceFirstChar { it.uppercase() },
                         fontFamily = PlusJakartaFontFamily,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 11.sp,
-                        color = MutedSlate,
+                        color = if (isSafety) categoryAccent else ObsidianInk,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                     )
                 }
@@ -644,29 +654,45 @@ fun IssueCard(
                 color = PureWhite
             )
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = issue.description,
-                fontFamily = PlusJakartaFontFamily,
-                fontSize = 13.5.sp,
-                lineHeight = 19.sp,
-                color = MutedSlate
-            )
+            if (issue.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = issue.description,
+                    fontFamily = PlusJakartaFontFamily,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp,
+                    color = MutedSlate
+                )
+            }
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            Text(
-                text = "Location: ${issue.locationSnippet}",
-                fontFamily = PlusJakartaFontFamily,
-                fontSize = 11.sp,
-                color = SubtleSlate
-            )
-
-            issue.assignedVolunteer?.let { volunteer ->
-                Spacer(modifier = Modifier.height(3.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
-                    text = "Assigned: $volunteer",
+                    text = if (issue.locationSnippet.isNotBlank()) "Area: ${issue.locationSnippet}" else "Neighborhood sector",
+                    fontFamily = PlusJakartaFontFamily,
+                    fontSize = 11.sp,
+                    color = SubtleSlate,
+                    modifier = Modifier.weight(1f)
+                )
+                if (issue.reporterName.isNotBlank()) {
+                    Text(
+                        text = "By ${issue.reporterName}",
+                        fontFamily = PlusJakartaFontFamily,
+                        fontSize = 11.sp,
+                        color = MutedSlate
+                    )
+                }
+            }
+
+            issue.assignedVolunteer?.takeIf { it.isNotBlank() }?.let { volunteer ->
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Responder: $volunteer",
                     fontFamily = PlusJakartaFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 11.sp,
@@ -691,23 +717,34 @@ fun IssueCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 GlassSecondaryPillButton(
-                    text = "${issue.upvotesCount} Upvotes",
+                    text = "Confirm (${issue.upvotesCount})",
                     icon = if (issue.hasUserUpvoted) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
                     onClick = onUpvote,
                     surfaceTint = if (issue.hasUserUpvoted) FieryCoralSoft else ElevatedGlassSurface,
                     contentColor = if (issue.hasUserUpvoted) FieryCoralGlow else ObsidianInk,
                     borderColor = if (issue.hasUserUpvoted) FieryCoral else HairlineGlassBorder,
-                    height = 40.dp,
+                    height = 48.dp,
                     modifier = Modifier.testTag("upvote_issue_${issue.id}")
                 )
+
+                if (onContactReporter != null && issue.reporterId.isNotBlank() && issue.reporterId != currentUserId) {
+                    GlassSecondaryPillButton(
+                        text = "Chat",
+                        onClick = onContactReporter,
+                        height = 48.dp,
+                        modifier = Modifier.testTag("contact_issue_${issue.id}")
+                    )
+                }
+
+                Spacer(modifier = Modifier.weight(1f))
 
                 if (issue.status != "RESOLVED") {
                     Box(
                         modifier = Modifier
-                            .height(40.dp)
+                            .height(48.dp)
                             .clip(CircleShape)
                             .background(CobaltPillGradient)
                             .border(1.dp, CobaltGlow.copy(alpha = 0.5f), CircleShape)
@@ -751,13 +788,14 @@ fun StatusTimeline(currentStatus: String) {
     ) {
         stages.forEachIndexed { index, stage ->
             val isPassedOrCurrent = index <= currentIndex
+            val activeDotColor = if (currentStatus == "RESOLVED") EmeraldMint else ElectricCobalt
 
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     modifier = Modifier
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(if (isPassedOrCurrent) ElectricCobalt else HairlineGlassBorder)
+                        .background(if (isPassedOrCurrent) activeDotColor else HairlineGlassBorder)
                 )
                 Spacer(modifier = Modifier.width(5.dp))
                 Text(

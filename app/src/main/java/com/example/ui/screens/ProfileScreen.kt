@@ -79,6 +79,7 @@ import com.example.ui.components.CircularOutlineIconButton
 import com.example.ui.components.CobaltHeroCard
 import com.example.ui.components.DarkGlassCard
 import com.example.ui.components.GlassSecondaryPillButton
+import com.example.ui.components.LiquidGlassBackButton
 import com.example.ui.components.LiquidGlassSwitch
 import com.example.ui.components.PillPrimaryButton
 import com.example.ui.theme.CobaltGlow
@@ -139,6 +140,7 @@ fun ProfileScreen(
     onResetToFreshGrid: () -> Unit = {},
     userEmail: String? = null,
     onSignOut: () -> Unit = {},
+    onBack: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var showEditSheet by remember { mutableStateOf(false) }
@@ -166,27 +168,41 @@ fun ProfileScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Resident Pass",
-                        fontFamily = PlusJakartaFontFamily,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 12.sp,
-                        color = CobaltGlow
-                    )
-                    Text(
-                        text = "Profile",
-                        fontFamily = OutfitFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 26.sp,
-                        color = PureWhite
-                    )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    if (onBack != null) {
+                        LiquidGlassBackButton(
+                            onClick = onBack,
+                            label = "",
+                            modifier = Modifier.testTag("profile_back_button")
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Resident Pass",
+                            fontFamily = PlusJakartaFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 12.sp,
+                            color = CobaltGlow
+                        )
+                        Text(
+                            text = "Profile",
+                            fontFamily = OutfitFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 26.sp,
+                            color = PureWhite
+                        )
+                    }
                 }
 
                 CircularOutlineIconButton(
                     icon = Icons.Default.Edit,
                     contentDescription = "Edit Profile",
                     onClick = { showEditSheet = true },
+                    size = 48.dp,
                     modifier = Modifier.testTag("profile_edit_top_button")
                 )
             }

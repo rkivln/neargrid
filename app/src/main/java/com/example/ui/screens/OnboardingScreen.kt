@@ -152,7 +152,7 @@ fun OnboardingScreen(
                         icon = Icons.Default.Close,
                         contentDescription = "Close",
                         onClick = onFinish,
-                        size = 40.dp
+                        size = 48.dp
                     )
                 }
             }
@@ -282,9 +282,9 @@ fun OnboardingScreen(
                         GlassSecondaryPillButton(
                             text = when (currentSlide) {
                                 0 -> "Continue"
-                                1 -> "Explore"
-                                2 -> "Match"
-                                else -> "Enter Grid"
+                                1 -> "Map"
+                                2 -> "Track"
+                                else -> "Enter Watch"
                             },
                             icon = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                             onClick = {
@@ -360,11 +360,11 @@ fun OnboardingSlideIntroduction() {
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            FrostedOnboardingTag(text = "Today on Your Block")
+            FrostedOnboardingTag(text = "Nearby Safety Watch")
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = buildAnnotatedString {
-                    append("Neighborhood Aid,\n")
+                    append("Local Alerts,\n")
                     withStyle(SpanStyle(color = CobaltGlow)) {
                         append("Zero Noise.")
                     }
@@ -378,7 +378,7 @@ fun OnboardingSlideIntroduction() {
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Discover real neighbors nearby to lend tools, coordinate local favors, and solve civic issues together.",
+                text = "Spot real-time safety notices, civic hazards, and urgent neighbor help on your block in one glance.",
                 fontFamily = PlusJakartaFontFamily,
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
@@ -465,13 +465,13 @@ fun OnboardingSlideConnection() {
         }
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            FrostedOnboardingTag(text = "Autonomous Intent")
+            FrostedOnboardingTag(text = "1-Step Dispatch & Lifecycle")
             Spacer(modifier = Modifier.height(16.dp))
             Text(
                 text = buildAnnotatedString {
-                    append("Needs Meet\n")
+                    append("Report Fast.\n")
                     withStyle(SpanStyle(color = CobaltGlow)) {
-                        append("Neighbor Offers.")
+                        append("Track to Done.")
                     }
                 },
                 fontFamily = OutfitFontFamily,
@@ -483,7 +483,7 @@ fun OnboardingSlideConnection() {
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Skip endless feeds. NearGrid pairs someone who needs a ladder with a neighbor ready to lend one.",
+                text = "Dispatch safety or civic alerts in one tap, confirm active hazards, and follow every fix from Reported to Resolved.",
                 fontFamily = PlusJakartaFontFamily,
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
@@ -523,7 +523,7 @@ fun OnboardingSlideGetStarted() {
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "Your resident pass is ready. Browse needs, lend skills, and coordinate safe local handoffs.",
+                text = "Your resident watch is ready across Nearby, Map, Activity, and encrypted Inbox threads.",
                 fontFamily = PlusJakartaFontFamily,
                 fontSize = 14.sp,
                 lineHeight = 21.sp,
@@ -546,9 +546,9 @@ fun OnboardingSlideGetStarted() {
             Spacer(modifier = Modifier.height(12.dp))
             val principles = listOf(
                 "Zero public home GPS coordinates",
-                "Verified public pavilion meeting spots",
-                "Transparent local civic issue tracking",
-                "Pure local utility without feed clutter"
+                "1-step safety & civic alert dispatch",
+                "Live Reported-to-Resolved tracking",
+                "Encrypted direct neighbor coordination"
             )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 principles.forEach { line ->

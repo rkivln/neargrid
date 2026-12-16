@@ -27,18 +27,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.ChatBubble
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -49,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -110,6 +107,7 @@ fun LiquidGlassBottomBar(
     val coroutineScope = rememberCoroutineScope()
 
     val selectedIndex = destinations.indexOf(currentDestination).coerceAtLeast(0)
+    val currentSelectedIndex by rememberUpdatedState(selectedIndex)
     val animatedIndex = remember { Animatable(selectedIndex.toFloat()) }
     val pressSwellAnim = remember { Animatable(0f) }
     val velocityTracker = remember { VelocityTracker() }
@@ -228,7 +226,7 @@ fun LiquidGlassBottomBar(
                                 lastHapticSlot = targetSlot
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            if (targetSlot != selectedIndex) {
+                            if (targetSlot != currentSelectedIndex) {
                                 skipLaunchedEffectSlot = targetSlot
                                 onSelectDestination(destinations[targetSlot])
                             } else {
@@ -245,7 +243,7 @@ fun LiquidGlassBottomBar(
                             skipLaunchedEffectSlot = -1
                             coroutineScope.launch {
                                 animatedIndex.animateTo(
-                                    targetValue = selectedIndex.toFloat(),
+                                    targetValue = currentSelectedIndex.toFloat(),
                                     animationSpec = fluidSettleSpring
                                 )
                             }
@@ -375,26 +373,21 @@ fun LiquidGlassBottomBar(
                     val isSelected = index == selectedIndex
 
                     val (iconFilled, iconOutlined) = when (destination) {
-                        NavigationDestination.HOME -> Icons.Filled.Home to Icons.Outlined.Home
+                        NavigationDestination.NEARBY -> Icons.Filled.Shield to Icons.Outlined.Shield
                         NavigationDestination.MAP -> Icons.Filled.Map to Icons.Outlined.Map
-                        NavigationDestination.RADAR -> Icons.Filled.Radar to Icons.Outlined.Radar
-                        NavigationDestination.COMMUNITY -> Icons.Filled.Campaign to Icons.Outlined.Campaign
+                        NavigationDestination.ACTIVITY -> Icons.Filled.CheckCircle to Icons.Outlined.CheckCircle
                         NavigationDestination.INBOX -> Icons.Filled.ChatBubble to Icons.Outlined.ChatBubbleOutline
-                        NavigationDestination.PROFILE -> Icons.Filled.Person to Icons.Outlined.Person
                     }
 
                     val compactDisplayLabel = when (destination) {
-                        NavigationDestination.HOME -> "Feed"
+                        NavigationDestination.NEARBY -> "Nearby"
                         NavigationDestination.MAP -> "Map"
-                        NavigationDestination.RADAR -> "Radar"
-                        NavigationDestination.COMMUNITY -> "Pulse"
+                        NavigationDestination.ACTIVITY -> "Activity"
                         NavigationDestination.INBOX -> "Inbox"
-                        NavigationDestination.PROFILE -> "Profile"
                     }
 
                     val tintColor by animateColorAsState(
                         targetValue = when {
-                            isSelected && destination == NavigationDestination.COMMUNITY -> FieryCoralGlow
                             isSelected -> activeGlassBlue
                             else -> PureWhite.copy(alpha = 0.90f)
                         },

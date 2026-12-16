@@ -76,12 +76,11 @@ import com.example.ui.components.NearGridBrandMark
 import com.example.ui.components.PillPrimaryButton
 import com.example.ui.components.PostCommentsSheet
 import com.example.ui.components.QrCodeScannerDialog
+import com.example.ui.screens.ActivityScreen
 import com.example.ui.screens.AppSettingsScreen
-import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.GridQrInviteScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InboxScreen
-import com.example.ui.screens.MeshRadarScreen
 import com.example.ui.screens.OnboardingScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.RealtimeMapScreen
@@ -321,17 +320,26 @@ private fun AuthenticatedNearGridContent(
     }
 
     // Predictive Back Handling
-    BackHandler(enabled = uiState.showAppSettingsScreen || uiState.showGridQrScreen || uiState.showUserProfileEditor || uiState.activeConversation != null || uiState.currentDestination != NavigationDestination.HOME) {
+    BackHandler(
+        enabled = uiState.showAppSettingsScreen ||
+            uiState.showGridQrScreen ||
+            uiState.showUserProfileEditor ||
+            uiState.showProfileScreen ||
+            uiState.activeConversation != null ||
+            uiState.currentDestination != NavigationDestination.NEARBY
+    ) {
         if (uiState.showAppSettingsScreen) {
             viewModel.closeAppSettings()
         } else if (uiState.showGridQrScreen) {
             viewModel.closeGridQrScreen()
         } else if (uiState.showUserProfileEditor) {
             viewModel.closeUserProfileEditor()
+        } else if (uiState.showProfileScreen) {
+            viewModel.closeProfileScreen()
         } else if (uiState.activeConversation != null) {
             viewModel.closeConversation()
-        } else if (uiState.currentDestination != NavigationDestination.HOME) {
-            viewModel.setDestination(NavigationDestination.HOME)
+        } else if (uiState.currentDestination != NavigationDestination.NEARBY) {
+            viewModel.setDestination(NavigationDestination.NEARBY)
         }
     }
 
@@ -424,9 +432,76 @@ private fun AuthenticatedNearGridContent(
         return
     }
 
+    val userInitials = remember(uiState.userNickname) {
+        uiState.userNickname
+            .split(" ")
+            .filter { it.isNotBlank() }
+            .take(2)
+            .joinToString("") { it.first().uppercase() }
+            .ifBlank { "NG" }
+    }
+
+    // Full-screen Resident Profile & Privacy Hub accessed from top-bar resident avatar
+    if (uiState.showProfileScreen) {
+        ProfileScreen(
+            currentCell = uiState.selectedCell,
+            discoveryRadiusMeters = uiState.discoveryRadiusMeters,
+            gpsEnabled = uiState.gpsModeEnabled,
+            onRadiusChange = { viewModel.setDiscoveryRadius(it) },
+            onGpsToggle = onToggleGps,
+            onReplayOnboarding = {
+                viewModel.closeProfileScreen()
+                showOnboarding = true
+            },
+            userNickname = uiState.userNickname,
+            userHandle = uiState.userHandle,
+            userBio = uiState.userBio,
+            avatarUri = uiState.avatarUri,
+            avatarPresetIndex = uiState.avatarPresetIndex,
+            incognitoGridPresence = uiState.incognitoGridPresence,
+            allowProximityMessaging = uiState.allowProximityMessaging,
+            hideExactDistance = uiState.hideExactDistance,
+            locationPrecision = uiState.locationPrecision,
+            blockedUserIds = uiState.blockedUserIds,
+            onToggleIncognito = { viewModel.toggleIncognitoPresence() },
+            onToggleAllowDMs = { viewModel.toggleAllowProximityMessaging() },
+            onToggleHideExactDistance = { viewModel.toggleHideExactDistance() },
+            onSetLocationPrecision = { viewModel.setLocationPrecision(it) },
+            onSaveProfile = { nick, handle, bio, uri, preset, radius ->
+                viewModel.updateUserProfile(
+                    nickname = nick,
+                    handle = handle,
+                    bio = bio,
+                    avatarUri = uri,
+                    avatarPresetIndex = preset,
+                    privacyRadiusMeters = radius,
+                    fuzzyCoords = uiState.fuzzyCoordinateOffset,
+                    incognito = uiState.incognitoGridPresence,
+                    allowDMs = uiState.allowProximityMessaging,
+                    locationPrecision = uiState.locationPrecision,
+                    hideOnlineStatus = uiState.hideOnlineStatus,
+                    hideExactDistance = uiState.hideExactDistance
+                )
+            },
+            onUnblockUser = { viewModel.unblockUser(it) },
+            onEditProfile = { viewModel.openUserProfileEditor() },
+            onOpenGridQrScreen = { viewModel.openGridQrScreen() },
+            onOpenSettings = { viewModel.openAppSettings() },
+            onResetToFreshGrid = { viewModel.resetToFreshGrid() },
+            userEmail = userEmail,
+            onSignOut = {
+                authViewModel.signOut(context) {
+                    viewModel.prepareForSignOut()
+                }
+            },
+            onBack = { viewModel.closeProfileScreen() }
+        )
+        return
+    }
+
     val backdrop = rememberLayerBackdrop()
 
-    // Edge-to-edge tab host layered behind the floating Apple Liquid Glass pill dock
+    // Edge-to-edge 4-tab host layered behind the floating Liquid Glass capsule dock
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -438,7 +513,7 @@ private fun AuthenticatedNearGridContent(
                 .layerBackdrop(backdrop)
         ) {
             when (uiState.currentDestination) {
-                NavigationDestination.HOME -> {
+                NavigationDestination.NEARBY -> {
                     HomeScreen(
                         isRefreshing = uiState.isRefreshing,
                         onRefresh = { viewModel.refreshGridData() },
@@ -465,8 +540,11 @@ private fun AuthenticatedNearGridContent(
                         onCellClick = { showCellPickerDialog = true },
                         onGpsToggle = onToggleGps,
                         onOpenMapClick = { viewModel.setDestination(NavigationDestination.MAP) },
+                        onOpenActivityClick = { viewModel.setDestination(NavigationDestination.ACTIVITY) },
                         onShowQrClick = { uiState.selectedCell?.let { viewModel.showCellQrDialog(it) } },
                         onScanQrClick = { viewModel.openQrScannerDialog() },
+                        onProfileClick = { viewModel.openProfileScreen() },
+                        userInitials = userInitials,
                         onRadiusChange = { viewModel.setDiscoveryRadius(it) },
                         onFilterChange = { viewModel.setPostFilter(it) },
                         onCategoryChange = { viewModel.setCategoryFilter(it) },
@@ -477,6 +555,8 @@ private fun AuthenticatedNearGridContent(
                         onUpdateIssueStatus = { id, status, volunteer ->
                             viewModel.updateIssueStatus(id, status, volunteer)
                         },
+                        onAdvanceIssueStatus = { viewModel.claimAndAdvanceIssue(it) },
+                        onContactIssueReporter = { viewModel.connectFromIssue(it) },
                         currentUserId = viewModel.currentUserId,
                         onEditPost = { post, title, desc, category, urgency ->
                             viewModel.editPost(post.id, title, desc, category, urgency)
@@ -510,104 +590,40 @@ private fun AuthenticatedNearGridContent(
                         },
                         onPostClick = { viewModel.connectFromPost(it) },
                         onIssueClick = {
-                            viewModel.setPostFilter("CIVIC")
-                            viewModel.setDestination(NavigationDestination.HOME)
-                        }
-                    )
-                }
-
-                NavigationDestination.RADAR -> {
-                    MeshRadarScreen(
-                        isRefreshing = uiState.isRefreshing,
-                        onRefresh = { viewModel.refreshGridData() },
-                        currentCell = uiState.selectedCell,
-                        currentGeohash = uiState.currentGeohash,
-                        latitude = currentLocation?.latitude ?: 0.0,
-                        longitude = currentLocation?.longitude ?: 0.0,
-                        localityName = currentLocation?.localityName ?: "",
-                        discoveryRadiusMeters = uiState.discoveryRadiusMeters,
-                        nearbyNeighborsCount = nearbyNeighbors.size,
-                        isLocating = uiState.isLocating,
-                        isPostingGeohashMessage = uiState.isPostingGeohashMessage,
-                        geohashPostStatus = uiState.geohashPostStatus,
-                        geohashMessages = geohashMessages,
-                        onRefreshLocation = { viewModel.refreshDeviceLocation() },
-                        onPostGeohashMessage = { viewModel.postGeohashMessage(it) },
-                        onDismissGeohashStatus = { viewModel.clearGeohashPostStatus() },
-                        onOpenCreateDialog = { viewModel.openCreateDialog(it) }
-                    )
-                }
-
-                NavigationDestination.COMMUNITY -> {
-                    CommunityScreen(
-                        isRefreshing = uiState.isRefreshing,
-                        onRefresh = { viewModel.refreshGridData() },
-                        notices = notices,
-                        issues = issues,
-                        onToggleUpvote = { viewModel.toggleIssueUpvote(it) },
-                        onUpdateIssueStatus = { id, status, volunteer ->
-                            viewModel.updateIssueStatus(id, status, volunteer)
+                            viewModel.setDestination(NavigationDestination.ACTIVITY)
                         },
-                        onOpenReportIssue = { viewModel.openCreateDialog("ISSUE") }
+                        onToggleIssueUpvote = { viewModel.toggleIssueUpvote(it) },
+                        onAdvanceIssueStatus = { viewModel.claimAndAdvanceIssue(it) },
+                        onProfileClick = { viewModel.openProfileScreen() },
+                        userInitials = userInitials
+                    )
+                }
+
+                NavigationDestination.ACTIVITY -> {
+                    ActivityScreen(
+                        isRefreshing = uiState.isRefreshing,
+                        onRefresh = { viewModel.refreshGridData() },
+                        issues = issues,
+                        posts = posts,
+                        currentUserId = viewModel.currentUserId,
+                        userInitials = userInitials,
+                        onProfileClick = { viewModel.openProfileScreen() },
+                        onToggleIssueUpvote = { viewModel.toggleIssueUpvote(it) },
+                        onAdvanceIssueStatus = { viewModel.claimAndAdvanceIssue(it) },
+                        onContactIssueReporter = { viewModel.connectFromIssue(it) },
+                        onConnectPost = { viewModel.connectFromPost(it) },
+                        onResolvePost = { viewModel.resolvePost(it) },
+                        onReopenPost = { viewModel.reopenPost(it) },
+                        onOpenCreateDialog = { viewModel.openCreateDialog(it) }
                     )
                 }
 
                 NavigationDestination.INBOX -> {
                     InboxScreen(
                         conversations = conversations,
-                        onSelectConversation = { viewModel.openConversation(it) }
-                    )
-                }
-
-                NavigationDestination.PROFILE -> {
-                    ProfileScreen(
-                        currentCell = uiState.selectedCell,
-                        discoveryRadiusMeters = uiState.discoveryRadiusMeters,
-                        gpsEnabled = uiState.gpsModeEnabled,
-                        onRadiusChange = { viewModel.setDiscoveryRadius(it) },
-                        onGpsToggle = onToggleGps,
-                        onReplayOnboarding = { showOnboarding = true },
-                        userNickname = uiState.userNickname,
-                        userHandle = uiState.userHandle,
-                        userBio = uiState.userBio,
-                        avatarUri = uiState.avatarUri,
-                        avatarPresetIndex = uiState.avatarPresetIndex,
-                        incognitoGridPresence = uiState.incognitoGridPresence,
-                        allowProximityMessaging = uiState.allowProximityMessaging,
-                        hideExactDistance = uiState.hideExactDistance,
-                        locationPrecision = uiState.locationPrecision,
-                        blockedUserIds = uiState.blockedUserIds,
-                        onToggleIncognito = { viewModel.toggleIncognitoPresence() },
-                        onToggleAllowDMs = { viewModel.toggleAllowProximityMessaging() },
-                        onToggleHideExactDistance = { viewModel.toggleHideExactDistance() },
-                        onSetLocationPrecision = { viewModel.setLocationPrecision(it) },
-                        onSaveProfile = { nick, handle, bio, uri, preset, radius ->
-                            viewModel.updateUserProfile(
-                                nickname = nick,
-                                handle = handle,
-                                bio = bio,
-                                avatarUri = uri,
-                                avatarPresetIndex = preset,
-                                privacyRadiusMeters = radius,
-                                fuzzyCoords = uiState.fuzzyCoordinateOffset,
-                                incognito = uiState.incognitoGridPresence,
-                                allowDMs = uiState.allowProximityMessaging,
-                                locationPrecision = uiState.locationPrecision,
-                                hideOnlineStatus = uiState.hideOnlineStatus,
-                                hideExactDistance = uiState.hideExactDistance
-                            )
-                        },
-                        onUnblockUser = { viewModel.unblockUser(it) },
-                        onEditProfile = { viewModel.openUserProfileEditor() },
-                        onOpenGridQrScreen = { viewModel.openGridQrScreen() },
-                        onOpenSettings = { viewModel.openAppSettings() },
-                        onResetToFreshGrid = { viewModel.resetToFreshGrid() },
-                        userEmail = userEmail,
-                        onSignOut = {
-                            authViewModel.signOut(context) {
-                                viewModel.prepareForSignOut()
-                            }
-                        }
+                        onSelectConversation = { viewModel.openConversation(it) },
+                        onProfileClick = { viewModel.openProfileScreen() },
+                        userInitials = userInitials
                     )
                 }
             }
@@ -616,18 +632,17 @@ private fun AuthenticatedNearGridContent(
         LiquidGlassBottomBar(
             backdrop = backdrop,
             destinations = listOf(
-                NavigationDestination.HOME,
+                NavigationDestination.NEARBY,
                 NavigationDestination.MAP,
-                NavigationDestination.RADAR,
-                NavigationDestination.INBOX,
-                NavigationDestination.PROFILE
+                NavigationDestination.ACTIVITY,
+                NavigationDestination.INBOX
             ),
             currentDestination = uiState.currentDestination,
             onSelectDestination = { viewModel.setDestination(it) },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         )
     }
 
@@ -667,10 +682,11 @@ private fun AuthenticatedNearGridContent(
         )
     }
 
-    // Modal Sheet for creating intent posts (Need, Offer, Issue, Meetup)
+    // Modal Sheet for 1-step Safety Alert, Civic Issue, or Neighbor Help dispatch
     if (uiState.showCreateDialog) {
         CreateIntentSheet(
             initialType = uiState.createDialogInitialType,
+            defaultAreaName = currentLocation?.displayAreaName ?: uiState.selectedCell?.name ?: "",
             onDismiss = { viewModel.closeCreateDialog() },
             onCreateNeed = { title, desc, cat, urg, exp, uris, types ->
                 viewModel.createNeed(title, desc, cat, urg, exp, uris, types)

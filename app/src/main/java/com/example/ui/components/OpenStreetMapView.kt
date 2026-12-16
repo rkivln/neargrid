@@ -96,6 +96,8 @@ fun OpenStreetMapView(
     onViewNeighborProfile: (NearbyNeighbor) -> Unit = {},
     onPostClick: (NeighborPost) -> Unit = {},
     onIssueClick: (CommunityIssue) -> Unit = {},
+    onToggleIssueUpvote: ((CommunityIssue) -> Unit)? = null,
+    onAdvanceIssueStatus: ((CommunityIssue) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -210,13 +212,16 @@ fun OpenStreetMapView(
                     }
                 }
 
-                // 4. Community Issue Markers
-                issues.forEach { issue ->
-                    val issuePoint = GeoPoint(37.7749, -122.4194)
+                // 4. Community Issue & Safety Alert Markers anchored around active block
+                issues.forEachIndexed { idx, issue ->
+                    val seed = (issue.id.hashCode() + idx * 31)
+                    val latOffset = ((seed % 100) / 100.0) * 0.0028 - 0.0014
+                    val lngOffset = (((seed / 100) % 100) / 100.0) * 0.0028 - 0.0014
+                    val issuePoint = GeoPoint(defaultLat + latOffset, defaultLng + lngOffset)
                     val issueMarker = Marker(mapView).apply {
                         position = issuePoint
                         title = issue.title
-                        snippet = "ISSUE • ${issue.category}"
+                        snippet = "${issue.category} • ${issue.status.replace("_", " ")}"
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                         setOnMarkerClickListener { _, _ ->
                             selectedIssue = issue
@@ -374,7 +379,7 @@ fun OpenStreetMapView(
                         icon = Icons.Default.Close,
                         contentDescription = "Close",
                         onClick = { selectedNeighbor = null },
-                        size = 40.dp,
+                        size = 48.dp,
                         modifier = Modifier.testTag("close_neighbor_preview_button")
                     )
                 }
@@ -571,7 +576,7 @@ fun OpenStreetMapView(
                             icon = Icons.Default.Close,
                             contentDescription = "Close",
                             onClick = { selectedPost = null },
-                            size = 34.dp
+                            size = 48.dp
                         )
                     }
                 }
@@ -609,8 +614,9 @@ fun OpenStreetMapView(
             }
         }
 
-        // --- Marker Details Popup Card for Community Issue ---
+        // --- Marker Details Popup Card for Safety & Civic Issue ---
         selectedIssue?.let { issue ->
+            val liveIssue = issues.find { it.id == issue.id } ?: issue
             DarkGlassCard(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -627,7 +633,7 @@ fun OpenStreetMapView(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "COMMUNITY ISSUE",
+                        text = "${liveIssue.category} · ${liveIssue.status.replace("_", " ")}",
                         style = AuraKickerStyle,
                         color = FieryCoralGlow
                     )
@@ -635,41 +641,62 @@ fun OpenStreetMapView(
                         icon = Icons.Default.Close,
                         contentDescription = "Close",
                         onClick = { selectedIssue = null },
-                        size = 34.dp
+                        size = 48.dp
                     )
                 }
 
                 Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
-                    text = issue.title,
+                    text = liveIssue.title,
                     fontFamily = OutfitFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 19.sp,
                     color = ObsidianInk
                 )
 
-                Spacer(modifier = Modifier.height(4.dp))
+                if (liveIssue.description.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = liveIssue.description,
+                        fontFamily = PlusJakartaFontFamily,
+                        fontSize = 13.sp,
+                        color = MutedSlate,
+                        maxLines = 2
+                    )
+                }
 
-                Text(
-                    text = issue.description,
-                    fontFamily = PlusJakartaFontFamily,
-                    fontSize = 13.sp,
-                    color = MutedSlate,
-                    maxLines = 2
-                )
+                Spacer(modifier = Modifier.height(12.dp))
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onToggleIssueUpvote != null) {
+                        GlassSecondaryPillButton(
+                            text = "Confirm (${liveIssue.upvotesCount})",
+                            onClick = { onToggleIssueUpvote(liveIssue) },
+                            height = 48.dp,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
 
-                PillPrimaryButton(
-                    text = "View Community Issue",
-                    useCoral = true,
-                    onClick = {
-                        onIssueClick(issue)
-                        selectedIssue = null
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                    PillPrimaryButton(
+                        text = if (onAdvanceIssueStatus != null && liveIssue.status != "RESOLVED") {
+                            "Track & Update"
+                        } else {
+                            "View in Activity"
+                        },
+                        useCoral = true,
+                        onClick = {
+                            onIssueClick(liveIssue)
+                            selectedIssue = null
+                        },
+                        modifier = Modifier
+                            .weight(1.3f)
+                            .height(48.dp)
+                    )
+                }
             }
         }
     }

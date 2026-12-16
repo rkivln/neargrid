@@ -94,6 +94,9 @@ import com.example.ui.theme.SubtleSlate
 import com.example.util.LocationHelper
 import com.example.util.UserLocation
 
+import androidx.compose.foundation.layout.defaultMinSize
+import com.example.ui.components.TopProfileAvatarButton
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RealtimeMapScreen(
@@ -112,6 +115,10 @@ fun RealtimeMapScreen(
     onReportNeighbor: (targetUserId: String, targetDisplayName: String, reason: String, notes: String) -> Unit = { _, _, _, _ -> },
     onPostClick: (NeighborPost) -> Unit = {},
     onIssueClick: (CommunityIssue) -> Unit = {},
+    onToggleIssueUpvote: ((CommunityIssue) -> Unit)? = null,
+    onAdvanceIssueStatus: ((CommunityIssue) -> Unit)? = null,
+    onProfileClick: (() -> Unit)? = null,
+    userInitials: String = "NG",
     modifier: Modifier = Modifier
 ) {
     var selectedLayer by remember { mutableStateOf("ALL") }
@@ -121,8 +128,6 @@ fun RealtimeMapScreen(
     val filteredNeighbors = remember(nearbyNeighbors, selectedLayer) {
         if (selectedLayer == "NEEDS_ONLY") {
             nearbyNeighbors.filter { it.latestPost?.type == "NEED" }
-        } else if (selectedLayer == "OFFERS_ONLY") {
-            nearbyNeighbors.filter { it.latestPost?.type == "OFFER" }
         } else {
             nearbyNeighbors
         }
@@ -130,10 +135,16 @@ fun RealtimeMapScreen(
 
     val filteredPosts = remember(posts, selectedLayer) {
         when (selectedLayer) {
-            "NEIGHBORS_ONLY" -> emptyList()
-            "NEEDS_ONLY" -> posts.filter { it.type == "NEED" }
-            "OFFERS_ONLY" -> posts.filter { it.type == "OFFER" }
+            "NEIGHBORS_ONLY", "ISSUES_ONLY" -> emptyList()
+            "NEEDS_ONLY" -> posts.filter { it.type == "NEED" || it.urgency == "URGENT" }
             else -> posts
+        }
+    }
+
+    val filteredIssues = remember(issues, selectedLayer) {
+        when (selectedLayer) {
+            "ALL", "ISSUES_ONLY" -> issues
+            else -> emptyList()
         }
     }
 
@@ -155,12 +166,14 @@ fun RealtimeMapScreen(
                 nearbyNeighbors = filteredNeighbors,
                 discoveryRadiusMeters = discoveryRadiusMeters,
                 posts = filteredPosts,
-                issues = if (selectedLayer == "ALL") issues else emptyList(),
+                issues = filteredIssues,
                 onNeighborClick = onNeighborClick,
                 onStartChatWithNeighbor = onStartChatWithNeighbor,
                 onViewNeighborProfile = { profileNeighbor = it },
                 onPostClick = onPostClick,
                 onIssueClick = onIssueClick,
+                onToggleIssueUpvote = onToggleIssueUpvote,
+                onAdvanceIssueStatus = onAdvanceIssueStatus,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -229,13 +242,24 @@ fun RealtimeMapScreen(
                                 }
                             }
 
-                            CircularOutlineIconButton(
-                                icon = Icons.Default.Refresh,
-                                contentDescription = "Refresh GPS",
-                                onClick = onRefresh,
-                                size = 42.dp,
-                                modifier = Modifier.testTag("realtime_map_refresh_button")
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                CircularOutlineIconButton(
+                                    icon = Icons.Default.Refresh,
+                                    contentDescription = "Refresh GPS",
+                                    onClick = onRefresh,
+                                    size = 48.dp,
+                                    modifier = Modifier.testTag("realtime_map_refresh_button")
+                                )
+                                if (onProfileClick != null) {
+                                    TopProfileAvatarButton(
+                                        initials = userInitials,
+                                        onClick = onProfileClick
+                                    )
+                                }
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -284,17 +308,20 @@ fun RealtimeMapScreen(
                                             if (isSelected) CobaltGlow else HairlineGlassBorder
                                         ),
                                         modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
                                             .clip(CircleShape)
                                             .clickable { onRadiusChange(radius) }
                                     ) {
-                                        Text(
-                                            text = LocationHelper.formatDistance(radius.toFloat()),
-                                            fontFamily = PlusJakartaFontFamily,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            fontSize = 10.sp,
-                                            color = if (isSelected) PureWhite else MutedSlate,
-                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                                        )
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = LocationHelper.formatDistance(radius.toFloat()),
+                                                fontFamily = PlusJakartaFontFamily,
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                fontSize = 10.sp,
+                                                color = if (isSelected) PureWhite else MutedSlate,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -310,10 +337,10 @@ fun RealtimeMapScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     val layers = listOf(
-                        "ALL" to "All in range",
-                        "NEIGHBORS_ONLY" to "Neighbors only",
-                        "NEEDS_ONLY" to "Needs",
-                        "OFFERS_ONLY" to "Offers"
+                        "ALL" to "All Watch",
+                        "ISSUES_ONLY" to "Alerts & Civic",
+                        "NEEDS_ONLY" to "Urgent Help",
+                        "NEIGHBORS_ONLY" to "Neighbors"
                     )
                     items(layers) { (key, label) ->
                         val isSelected = selectedLayer == key
@@ -339,7 +366,8 @@ fun RealtimeMapScreen(
                                 enabled = true,
                                 selected = isSelected
                             ),
-                            shape = CircleShape
+                            shape = CircleShape,
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
                         )
                     }
                 }

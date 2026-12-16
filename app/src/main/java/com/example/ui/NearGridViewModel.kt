@@ -61,20 +61,18 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
 enum class NavigationDestination(val label: String) {
-    HOME("Home"),
+    NEARBY("Nearby"),
     MAP("Map"),
-    RADAR("Mesh Radar"),
-    COMMUNITY("Community"),
-    INBOX("Inbox"),
-    PROFILE("Profile")
+    ACTIVITY("Activity"),
+    INBOX("Inbox")
 }
 
 data class NearGridUiState(
-    val currentDestination: NavigationDestination = NavigationDestination.HOME,
+    val currentDestination: NavigationDestination = NavigationDestination.NEARBY,
     val selectedCell: GridCell? = null,
     val allCells: List<GridCell> = emptyList(),
     val discoveryRadiusMeters: Int = 1000, // 300m, 1000m, 3000m, 10000m
-    val postFilterType: String = "ALL", // ALL, NEED, OFFER, MEETUP
+    val postFilterType: String = "ALL", // ALL, SAFETY, CIVIC, HELP
     val selectedCategory: String = "ALL",
     val gpsModeEnabled: Boolean = true,
     val isLocating: Boolean = false,
@@ -84,7 +82,7 @@ data class NearGridUiState(
     val geohashPostStatus: String? = null,
     val userPrivacyLevel: String = "EXACT_PROXIMITY",
     val showCreateDialog: Boolean = false,
-    val createDialogInitialType: String = "NEED",
+    val createDialogInitialType: String = "ISSUE",
     val activeConversation: Conversation? = null,
     val isFilterExpanded: Boolean = false,
     val userNickname: String = "Local Resident",
@@ -100,6 +98,7 @@ data class NearGridUiState(
     val hideOnlineStatus: Boolean = false,
     val hideExactDistance: Boolean = false,
     val blockedUserIds: List<String> = emptyList(),
+    val showProfileScreen: Boolean = false,
     val showUserProfileEditor: Boolean = false,
     val showAppSettingsScreen: Boolean = false,
     val appSettings: AppSettings = AppSettings(),
@@ -529,9 +528,10 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
         _firestoreUsers.value = emptyList()
         _activePostForComments.value = null
         _uiState.value = _uiState.value.copy(
-            currentDestination = NavigationDestination.HOME,
+            currentDestination = NavigationDestination.NEARBY,
             activeConversation = null,
             showCreateDialog = false,
+            showProfileScreen = false,
             showUserProfileEditor = false,
             showAppSettingsScreen = false,
             showGridQrScreen = false,
@@ -1000,8 +1000,19 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
         _selectedNeighborForProfile.value = null
     }
 
+    fun openProfileScreen() {
+        _uiState.value = _uiState.value.copy(showProfileScreen = true)
+    }
+
+    fun closeProfileScreen() {
+        _uiState.value = _uiState.value.copy(showProfileScreen = false)
+    }
+
     fun setDestination(dest: NavigationDestination) {
-        _uiState.value = _uiState.value.copy(currentDestination = dest)
+        _uiState.value = _uiState.value.copy(
+            currentDestination = dest,
+            showProfileScreen = false
+        )
         if (dest == NavigationDestination.MAP) {
             refreshGridData()
         }
@@ -1078,7 +1089,7 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun openCreateDialog(initialType: String = "NEED") {
+    fun openCreateDialog(initialType: String = "ISSUE") {
         _uiState.value = _uiState.value.copy(
             showCreateDialog = true,
             createDialogInitialType = initialType
@@ -1186,6 +1197,59 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
     fun toggleIssueUpvote(issue: CommunityIssue) {
         launchSafely("toggleIssueUpvote") {
             requireFirestoreRepository().toggleIssueUpvote(issue.id, issue.upvotesCount, issue.hasUserUpvoted)
+        }
+    }
+
+    fun claimAndAdvanceIssue(issue: CommunityIssue) {
+        val nextStatus = when (issue.status) {
+            "REPORTED" -> "ACKNOWLEDGED"
+            "ACKNOWLEDGED" -> "IN_PROGRESS"
+            "IN_PROGRESS" -> "RESOLVED"
+            else -> "RESOLVED"
+        }
+        val responderName = issue.assignedVolunteer?.takeIf { it.isNotBlank() }
+            ?: _uiState.value.userNickname.ifBlank { "Neighbor Watch" }
+        updateIssueStatus(issue.id, nextStatus, responderName)
+    }
+
+    fun connectFromIssue(issue: CommunityIssue) {
+        launchSafely("connectFromIssue") {
+            val myUid = currentUserId
+            if (issue.reporterId.isNotBlank() && issue.reporterId != myUid) {
+                val reporterName = issue.reporterName.ifBlank { "Resident" }
+                val result = requireFirestoreRepository().startDirectConversationWithNeighbor(
+                    issue.reporterId,
+                    reporterName
+                )
+                val convId = result.getOrNull() ?: "dm_${issue.reporterId.take(8)}"
+                val conv = Conversation(
+                    id = convId,
+                    participantName = reporterName,
+                    relatedPostId = issue.id,
+                    relatedPostTitle = issue.title,
+                    relatedPostType = "ISSUE",
+                    lastMessage = "Coordinating on alert: \"${issue.title}\"",
+                    distanceBand = issue.locationSnippet.ifBlank { "Nearby block" }
+                )
+                _uiState.value = _uiState.value.copy(
+                    activeConversation = conv,
+                    currentDestination = NavigationDestination.INBOX
+                )
+            } else {
+                _uiState.value = _uiState.value.copy(currentDestination = NavigationDestination.INBOX)
+            }
+        }
+    }
+
+    fun resolvePost(postId: String) {
+        launchSafely("resolvePost") {
+            requireFirestoreRepository().updatePostStatus(postId, "RESOLVED")
+        }
+    }
+
+    fun reopenPost(postId: String) {
+        launchSafely("reopenPost") {
+            requireFirestoreRepository().updatePostStatus(postId, "ACTIVE")
         }
     }
 
@@ -1480,9 +1544,14 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
             )
             requireFirestoreRepository().createIssue(issue)
             closeCreateDialog()
+            val nextDest = if (_uiState.value.currentDestination == NavigationDestination.ACTIVITY) {
+                NavigationDestination.ACTIVITY
+            } else {
+                NavigationDestination.NEARBY
+            }
             _uiState.value = _uiState.value.copy(
-                currentDestination = NavigationDestination.HOME,
-                postFilterType = "CIVIC"
+                currentDestination = nextDest,
+                postFilterType = "ALL"
             )
         }
     }

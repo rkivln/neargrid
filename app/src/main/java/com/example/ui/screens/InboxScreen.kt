@@ -45,6 +45,7 @@ import com.example.data.model.Conversation
 import com.example.ui.components.AuraMeshBackground
 import com.example.ui.components.AuraVariant
 import com.example.ui.components.DarkGlassCard
+import com.example.ui.components.TopProfileAvatarButton
 import com.example.ui.theme.CobaltGlow
 import com.example.ui.theme.CobaltHeroGradient
 import com.example.ui.theme.CobaltSoft
@@ -64,6 +65,8 @@ import com.example.ui.theme.PureWhite
 fun InboxScreen(
     conversations: List<Conversation>,
     onSelectConversation: (Conversation) -> Unit,
+    onProfileClick: (() -> Unit)? = null,
+    userInitials: String = "NG",
     modifier: Modifier = Modifier
 ) {
     AuraMeshBackground(
@@ -99,28 +102,39 @@ fun InboxScreen(
                     )
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = EmeraldSoft,
-                    border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.5f))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = CircleShape,
+                        color = EmeraldSoft,
+                        border = BorderStroke(1.dp, EmeraldMint.copy(alpha = 0.5f))
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Shield,
-                            contentDescription = null,
-                            tint = EmeraldLight,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "Encrypted",
-                            fontFamily = PlusJakartaFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            color = EmeraldLight
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Shield,
+                                contentDescription = null,
+                                tint = EmeraldLight,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                            Text(
+                                text = "Encrypted",
+                                fontFamily = PlusJakartaFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 11.sp,
+                                color = EmeraldLight
+                            )
+                        }
+                    }
+                    if (onProfileClick != null) {
+                        TopProfileAvatarButton(
+                            initials = userInitials,
+                            onClick = onProfileClick
                         )
                     }
                 }

@@ -703,13 +703,11 @@ class ExampleUnitTest {
   @Test
   fun testCategory08_NavigationBugs_verifiesNavigationDestinationsAndBackStackState() {
     val dests = com.example.ui.NavigationDestination.values()
-    assertEquals(6, dests.size)
-    assertEquals("Home", com.example.ui.NavigationDestination.HOME.label)
+    assertEquals(4, dests.size)
+    assertEquals("Nearby", com.example.ui.NavigationDestination.NEARBY.label)
     assertEquals("Map", com.example.ui.NavigationDestination.MAP.label)
-    assertEquals("Mesh Radar", com.example.ui.NavigationDestination.RADAR.label)
-    assertEquals("Community", com.example.ui.NavigationDestination.COMMUNITY.label)
+    assertEquals("Activity", com.example.ui.NavigationDestination.ACTIVITY.label)
     assertEquals("Inbox", com.example.ui.NavigationDestination.INBOX.label)
-    assertEquals("Profile", com.example.ui.NavigationDestination.PROFILE.label)
   }
 
   @Test
