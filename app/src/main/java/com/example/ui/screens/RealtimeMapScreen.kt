@@ -839,10 +839,7 @@ fun ReportBlockNeighborDialog(
                 shape = RoundedCornerShape(18.dp),
                 color = FieryCoralSoft,
                 border = BorderStroke(1.dp, FieryCoral.copy(alpha = 0.4f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { alsoBlock = !alsoBlock }
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier.padding(12.dp),

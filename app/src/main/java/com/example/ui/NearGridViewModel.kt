@@ -153,6 +153,10 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
     private var sessionJob: Job? = null
     private var activeSessionUid: String? = null
     private var authListenerAttached: Boolean = false
+    @Volatile
+    private var pendingProfileWritesCount: Int = 0
+    @Volatile
+    private var lastLocalProfileMutationNano: Long = 0L
 
     private fun Throwable.unwrapFirestoreException(): FirebaseFirestoreException? {
         return generateSequence(this) { it.cause }
@@ -549,6 +553,11 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
         refreshGridData()
     }
 
+    fun enableGpsAndRefresh() {
+        _uiState.value = _uiState.value.copy(gpsModeEnabled = true)
+        refreshGridData()
+    }
+
     fun refreshGridData() {
         viewModelScope.launch(coroutineExceptionHandler) {
             _uiState.value = _uiState.value.copy(isRefreshing = true, isLocating = true)
@@ -741,19 +750,22 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
     }
 
     private fun applyProfileToUiState(user: FirebaseUser, profile: UserProfile) {
-        _uiState.value = _uiState.value.copy(
-            userNickname = profile.displayName.ifBlank { user.displayName ?: "Local Resident" },
-            userHandle = profile.handle.ifBlank { "@${user.email?.substringBefore("@") ?: "resident"}" },
-            userBio = profile.bio,
-            avatarUri = profile.avatarUri ?: user.photoUrl?.toString(),
-            avatarPresetIndex = profile.avatarPresetIndex,
-            neighborhoodPrivacyRadiusMeters = profile.privacyRadiusMeters,
-            fuzzyCoordinateOffset = profile.fuzzyCoords,
-            incognitoGridPresence = profile.incognito,
-            allowProximityMessaging = profile.allowDMs,
-            locationPrecision = profile.locationPrecision,
-            hideOnlineStatus = profile.hideOnlineStatus,
-            hideExactDistance = profile.hideExactDistance,
+        val preserveLocalToggles = pendingProfileWritesCount > 0 ||
+            (lastLocalProfileMutationNano > 0L && (System.nanoTime() - lastLocalProfileMutationNano) < 2_500_000_000L)
+        val current = _uiState.value
+        _uiState.value = current.copy(
+            userNickname = if (preserveLocalToggles) current.userNickname else profile.displayName.ifBlank { user.displayName ?: "Local Resident" },
+            userHandle = if (preserveLocalToggles) current.userHandle else profile.handle.ifBlank { "@${user.email?.substringBefore("@") ?: "resident"}" },
+            userBio = if (preserveLocalToggles) current.userBio else profile.bio,
+            avatarUri = if (preserveLocalToggles) current.avatarUri else (profile.avatarUri ?: user.photoUrl?.toString()),
+            avatarPresetIndex = if (preserveLocalToggles) current.avatarPresetIndex else profile.avatarPresetIndex,
+            neighborhoodPrivacyRadiusMeters = if (preserveLocalToggles) current.neighborhoodPrivacyRadiusMeters else profile.privacyRadiusMeters,
+            fuzzyCoordinateOffset = if (preserveLocalToggles) current.fuzzyCoordinateOffset else profile.fuzzyCoords,
+            incognitoGridPresence = if (preserveLocalToggles) current.incognitoGridPresence else profile.incognito,
+            allowProximityMessaging = if (preserveLocalToggles) current.allowProximityMessaging else profile.allowDMs,
+            locationPrecision = if (preserveLocalToggles) current.locationPrecision else profile.locationPrecision,
+            hideOnlineStatus = if (preserveLocalToggles) current.hideOnlineStatus else profile.hideOnlineStatus,
+            hideExactDistance = if (preserveLocalToggles) current.hideExactDistance else profile.hideExactDistance,
             blockedUserIds = profile.blockedUserIds
         )
     }
@@ -1295,51 +1307,61 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
 
         val user = auth?.currentUser
         if (user != null) {
+            lastLocalProfileMutationNano = System.nanoTime()
+            pendingProfileWritesCount += 1
             launchSafely("updateUserProfile") {
-                val loc = _currentLocation.value
-                val profile = UserProfile(
-                    userId = user.uid,
-                    email = user.email ?: "",
-                    displayName = nickname.trim().ifBlank { "Neighbor" },
-                    handle = sanitizedHandle,
-                    bio = bio.trim(),
-                    cellId = _uiState.value.selectedCell?.id ?: "cell_local",
-                    cellName = loc?.displayAreaName ?: _uiState.value.selectedCell?.name ?: "Local Area",
-                    avatarPresetIndex = avatarPresetIndex,
-                    avatarUri = avatarUri,
-                    privacyRadiusMeters = privacyRadiusMeters,
-                    fuzzyCoords = fuzzyCoords,
-                    incognito = incognito,
-                    allowDMs = allowDMs,
-                    locationPrecision = locationPrecision,
-                    hideOnlineStatus = hideOnlineStatus,
-                    hideExactDistance = hideExactDistance,
-                    blockedUserIds = _uiState.value.blockedUserIds
-                )
-                requireFirestoreRepository().saveUserProfile(profile)
+                try {
+                    val loc = _currentLocation.value
+                    val profile = UserProfile(
+                        userId = user.uid,
+                        email = user.email ?: "",
+                        displayName = nickname.trim().ifBlank { "Neighbor" },
+                        handle = sanitizedHandle,
+                        bio = bio.trim(),
+                        cellId = _uiState.value.selectedCell?.id ?: "cell_local",
+                        cellName = loc?.displayAreaName ?: _uiState.value.selectedCell?.name ?: "Local Area",
+                        avatarPresetIndex = avatarPresetIndex,
+                        avatarUri = avatarUri,
+                        privacyRadiusMeters = privacyRadiusMeters,
+                        fuzzyCoords = fuzzyCoords,
+                        incognito = incognito,
+                        allowDMs = allowDMs,
+                        locationPrecision = locationPrecision,
+                        hideOnlineStatus = hideOnlineStatus,
+                        hideExactDistance = hideExactDistance,
+                        blockedUserIds = _uiState.value.blockedUserIds
+                    )
+                    requireFirestoreRepository().saveUserProfile(profile)
+                } finally {
+                    pendingProfileWritesCount = (pendingProfileWritesCount - 1).coerceAtLeast(0)
+                }
             }
         }
     }
 
     fun toggleIncognitoPresence() {
+        lastLocalProfileMutationNano = System.nanoTime()
         val updated = _uiState.value.copy(incognitoGridPresence = !_uiState.value.incognitoGridPresence)
         _uiState.value = updated
         persistQuickProfileState(updated)
     }
 
     fun toggleAllowProximityMessaging() {
+        lastLocalProfileMutationNano = System.nanoTime()
         val updated = _uiState.value.copy(allowProximityMessaging = !_uiState.value.allowProximityMessaging)
         _uiState.value = updated
         persistQuickProfileState(updated)
     }
 
     fun toggleHideExactDistance() {
+        lastLocalProfileMutationNano = System.nanoTime()
         val updated = _uiState.value.copy(hideExactDistance = !_uiState.value.hideExactDistance)
         _uiState.value = updated
         persistQuickProfileState(updated)
     }
 
     fun setLocationPrecision(precision: String) {
+        lastLocalProfileMutationNano = System.nanoTime()
         val updated = _uiState.value.copy(
             locationPrecision = precision,
             fuzzyCoordinateOffset = precision != "EXACT"
@@ -1350,28 +1372,34 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
 
     private fun persistQuickProfileState(state: NearGridUiState) {
         val user = auth?.currentUser ?: return
+        lastLocalProfileMutationNano = System.nanoTime()
+        pendingProfileWritesCount += 1
         launchSafely("persistQuickProfileState") {
-            val loc = _currentLocation.value
-            val profile = UserProfile(
-                userId = user.uid,
-                email = user.email ?: "",
-                displayName = state.userNickname.ifBlank { "Neighbor" },
-                handle = state.userHandle,
-                bio = state.userBio,
-                cellId = state.selectedCell?.id ?: "cell_local",
-                cellName = loc?.displayAreaName ?: state.selectedCell?.name ?: "Local Area",
-                avatarPresetIndex = state.avatarPresetIndex,
-                avatarUri = state.avatarUri,
-                privacyRadiusMeters = state.neighborhoodPrivacyRadiusMeters,
-                fuzzyCoords = state.fuzzyCoordinateOffset,
-                incognito = state.incognitoGridPresence,
-                allowDMs = state.allowProximityMessaging,
-                locationPrecision = state.locationPrecision,
-                hideOnlineStatus = state.hideOnlineStatus,
-                hideExactDistance = state.hideExactDistance,
-                blockedUserIds = state.blockedUserIds
-            )
-            requireFirestoreRepository().saveUserProfile(profile)
+            try {
+                val loc = _currentLocation.value
+                val profile = UserProfile(
+                    userId = user.uid,
+                    email = user.email ?: "",
+                    displayName = state.userNickname.ifBlank { "Neighbor" },
+                    handle = state.userHandle,
+                    bio = state.userBio,
+                    cellId = state.selectedCell?.id ?: "cell_local",
+                    cellName = loc?.displayAreaName ?: state.selectedCell?.name ?: "Local Area",
+                    avatarPresetIndex = state.avatarPresetIndex,
+                    avatarUri = state.avatarUri,
+                    privacyRadiusMeters = state.neighborhoodPrivacyRadiusMeters,
+                    fuzzyCoords = state.fuzzyCoordinateOffset,
+                    incognito = state.incognitoGridPresence,
+                    allowDMs = state.allowProximityMessaging,
+                    locationPrecision = state.locationPrecision,
+                    hideOnlineStatus = state.hideOnlineStatus,
+                    hideExactDistance = state.hideExactDistance,
+                    blockedUserIds = state.blockedUserIds
+                )
+                requireFirestoreRepository().saveUserProfile(profile)
+            } finally {
+                pendingProfileWritesCount = (pendingProfileWritesCount - 1).coerceAtLeast(0)
+            }
         }
     }
 

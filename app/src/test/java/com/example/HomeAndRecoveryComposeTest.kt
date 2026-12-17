@@ -11,13 +11,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
@@ -28,10 +32,12 @@ import com.example.data.remote.FirebaseBootstrap
 import com.example.ui.NavigationDestination
 import com.example.ui.components.CreateIntentSheet
 import com.example.ui.components.LiquidGlassBottomBar
+import com.example.ui.components.LiquidGlassSwitch
 import com.example.ui.screens.ActivityScreen
 import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NearbyControlsBar
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.theme.NearGridTheme
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -397,5 +403,121 @@ class HomeAndRecoveryComposeTest {
         composeTestRule.waitForIdle()
         assertEquals(NavigationDestination.NEARBY, currentDestination)
         composeTestRule.onNodeWithTag("bottom_nav_active_pill").assertIsDisplayed()
+    }
+
+    @Test
+    fun liquidGlassSwitch_shortSlideAndFlickCommitWithoutSnapBack() {
+        var checked by mutableStateOf(false)
+
+        composeTestRule.setContent {
+            NearGridTheme {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    LiquidGlassSwitch(
+                        checked = checked,
+                        onCheckedChange = { checked = it },
+                        modifier = Modifier.testTag("test_glass_switch")
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("test_glass_switch").assertIsOff()
+
+        // Short rightward slide across ~55% of the switch width should commit ON without snapping back
+        composeTestRule.onNodeWithTag("test_glass_switch").performTouchInput {
+            swipe(
+                start = centerLeft,
+                end = center.copy(x = center.x + visibleSize.width * 0.15f),
+                durationMillis = 180
+            )
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(true, checked)
+        composeTestRule.onNodeWithTag("test_glass_switch").assertIsOn()
+
+        // Short leftward slide should commit OFF cleanly
+        composeTestRule.onNodeWithTag("test_glass_switch").performTouchInput {
+            swipeLeft()
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(false, checked)
+        composeTestRule.onNodeWithTag("test_glass_switch").assertIsOff()
+
+        // Tap should also toggle cleanly
+        composeTestRule.onNodeWithTag("test_glass_switch").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(true, checked)
+        composeTestRule.onNodeWithTag("test_glass_switch").assertIsOn()
+    }
+
+    @Test
+    fun profileScreen_slidingSwitchesToggleViaTapAndSlideAndIgnoreRowTaps() {
+        var gpsEnabled by mutableStateOf(true)
+        var hideDistance by mutableStateOf(false)
+        var incognito by mutableStateOf(false)
+        var allowDMs by mutableStateOf(true)
+
+        composeTestRule.setContent {
+            NearGridTheme {
+                ProfileScreen(
+                    currentCell = GridCell(
+                        id = "cell_test",
+                        name = "Downtown Sector",
+                        code = "#GPS-11.93,79.83"
+                    ),
+                    discoveryRadiusMeters = 1000,
+                    gpsEnabled = gpsEnabled,
+                    onRadiusChange = {},
+                    onGpsToggle = { gpsEnabled = !gpsEnabled },
+                    onReplayOnboarding = {},
+                    incognitoGridPresence = incognito,
+                    allowProximityMessaging = allowDMs,
+                    hideExactDistance = hideDistance,
+                    onToggleIncognito = { incognito = !incognito },
+                    onToggleAllowDMs = { allowDMs = !allowDMs },
+                    onToggleHideExactDistance = { hideDistance = !hideDistance }
+                )
+            }
+        }
+
+        composeTestRule.waitForIdle()
+
+        // Tapping label row must NOT toggle switch (switch-only rule)
+        composeTestRule.onNodeWithText("Hide Exact Distance").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(false, hideDistance)
+
+        // Slide Hide Exact Distance ON inside ProfileScreen's verticalScroll
+        composeTestRule.onNodeWithTag("profile_switch_hide_distance")
+            .performScrollTo()
+            .performTouchInput { swipeRight() }
+        composeTestRule.waitForIdle()
+        assertEquals(true, hideDistance)
+        composeTestRule.onNodeWithTag("profile_switch_hide_distance").assertIsOn()
+
+        // Slide Live GPS OFF
+        composeTestRule.onNodeWithTag("profile_switch_gps")
+            .performScrollTo()
+            .performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        assertEquals(false, gpsEnabled)
+        composeTestRule.onNodeWithTag("profile_switch_gps").assertIsOff()
+
+        // Tap Incognito Presence ON
+        composeTestRule.onNodeWithTag("profile_switch_incognito")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(true, incognito)
+        composeTestRule.onNodeWithTag("profile_switch_incognito").assertIsOn()
+
+        // Slide Allow Neighbor Messages OFF
+        composeTestRule.onNodeWithTag("profile_switch_allow_dms")
+            .performScrollTo()
+            .performTouchInput { swipeLeft() }
+        composeTestRule.waitForIdle()
+        assertEquals(false, allowDMs)
+        composeTestRule.onNodeWithTag("profile_switch_allow_dms").assertIsOff()
     }
 }

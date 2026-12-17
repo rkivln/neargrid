@@ -17,7 +17,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +40,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -66,6 +66,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -78,15 +79,24 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -1157,6 +1167,10 @@ fun LiquidGlassSwitch(
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
 
+    val currentChecked by rememberUpdatedState(checked)
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnCheckedChange by rememberUpdatedState(onCheckedChange)
+
     val trackWidthDp = 58.dp
     val trackHeightDp = 32.dp
     val thumbWidthDp = 34.dp
@@ -1164,30 +1178,53 @@ fun LiquidGlassSwitch(
     val thumbInsetDp = 3.dp
 
     val maxTravelPx = with(density) { (trackWidthDp - thumbWidthDp - thumbInsetDp * 2).toPx() }
+    val dragThresholdPx = with(density) { 4.dp.toPx() }
     val progress = remember { Animatable(if (checked) 1f else 0f) }
     var isDragging by remember { mutableStateOf(false) }
+    var dragFraction by remember { mutableFloatStateOf(if (checked) 1f else 0f) }
+    var optimisticTarget by remember { mutableStateOf<Boolean?>(null) }
     var dragVelocityBoost by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(checked, isDragging) {
+    LaunchedEffect(checked) {
+        if (optimisticTarget == checked) {
+            optimisticTarget = null
+        }
+    }
+
+    LaunchedEffect(optimisticTarget) {
+        if (optimisticTarget != null) {
+            delay(300L)
+            optimisticTarget = null
+        }
+    }
+
+    val effectiveChecked = optimisticTarget ?: checked
+
+    LaunchedEffect(effectiveChecked, isDragging) {
         if (!isDragging) {
+            val target = if (effectiveChecked) 1f else 0f
+            dragFraction = target
             progress.animateTo(
-                targetValue = if (checked) 1f else 0f,
+                targetValue = target,
                 animationSpec = spring(
-                    dampingRatio = 0.54f,
+                    dampingRatio = 0.62f,
                     stiffness = Spring.StiffnessMediumLow
                 )
             )
         }
     }
 
+    val displayedFraction = if (isDragging) dragFraction else progress.value
+    val visualChecked = if (isDragging) dragFraction >= 0.45f else effectiveChecked
+
     val trackColor by animateColorAsState(
-        targetValue = if (checked) activeColor.copy(alpha = 0.92f) else Color(0xFF1A2030).copy(alpha = 0.88f),
-        animationSpec = tween(durationMillis = 220),
+        targetValue = if (visualChecked) activeColor.copy(alpha = 0.92f) else Color(0xFF1A2030).copy(alpha = 0.88f),
+        animationSpec = tween(durationMillis = 180),
         label = "glassSwitchTrack"
     )
     val trackBorder by animateColorAsState(
-        targetValue = if (checked) PureWhite.copy(alpha = 0.34f) else PureWhite.copy(alpha = 0.18f),
-        animationSpec = tween(durationMillis = 220),
+        targetValue = if (visualChecked) PureWhite.copy(alpha = 0.34f) else PureWhite.copy(alpha = 0.18f),
+        animationSpec = tween(durationMillis = 180),
         label = "glassSwitchBorder"
     )
 
@@ -1211,59 +1248,126 @@ fun LiquidGlassSwitch(
     Box(
         modifier = modifier
             .defaultMinSize(minWidth = 58.dp, minHeight = 48.dp)
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Switch,
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onValueChange = { next ->
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onCheckedChange(next)
+            .semantics(mergeDescendants = true) {
+                role = Role.Switch
+                toggleableState = ToggleableState(checked)
+                stateDescription = if (checked) "On" else "Off"
+                if (enabled) {
+                    onClick {
+                        val next = !currentChecked
+                        optimisticTarget = next
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentOnCheckedChange(next)
+                        true
+                    }
                 }
-            )
-            .pointerInput(enabled, maxTravelPx, checked) {
-                if (!enabled || maxTravelPx <= 0f) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        isDragging = true
-                        dragVelocityBoost = 0.8f
-                    },
-                    onHorizontalDrag = { change, dragAmount ->
-                        change.consume()
-                        dragVelocityBoost = (abs(dragAmount) / 6f).coerceIn(0.3f, 2.5f)
-                        val delta = dragAmount / maxTravelPx
-                        coroutineScope.launch {
-                            progress.snapTo((progress.value + delta).coerceIn(0f, 1f))
+            }
+            .pointerInput(maxTravelPx, dragThresholdPx) {
+                if (maxTravelPx <= 0f) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (!currentEnabled) return@awaitEachGesture
+
+                    val startChecked = optimisticTarget ?: currentChecked
+                    val startFraction = if (startChecked) 1f else 0f
+                    val velocityTracker = VelocityTracker()
+                    velocityTracker.addPosition(down.uptimeMillis, down.position)
+
+                    var pointerId = down.id
+                    var totalDx = 0f
+                    var totalDy = 0f
+                    var activeDrag = false
+                    var wasCancelled = false
+
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == pointerId }
+                            ?: event.changes.firstOrNull()
+                            ?: break
+                        pointerId = change.id
+
+                        if (change.changedToUpIgnoreConsumed()) {
+                            velocityTracker.addPosition(change.uptimeMillis, change.position)
+                            break
                         }
-                    },
-                    onDragEnd = {
-                        isDragging = false
-                        dragVelocityBoost = 0f
-                        val nextChecked = progress.value >= 0.5f
-                        if (nextChecked != checked) {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onCheckedChange(nextChecked)
-                        } else {
-                            coroutineScope.launch {
-                                progress.animateTo(
-                                    targetValue = if (checked) 1f else 0f,
-                                    animationSpec = spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessMediumLow)
-                                )
+                        if (!change.pressed) {
+                            wasCancelled = true
+                            break
+                        }
+
+                        val stepDelta = change.position - change.previousPosition
+                        totalDx += stepDelta.x
+                        totalDy += stepDelta.y
+                        velocityTracker.addPosition(change.uptimeMillis, change.position)
+
+                        if (!activeDrag) {
+                            if (abs(totalDy) > abs(totalDx) * 1.4f && abs(totalDy) > dragThresholdPx * 2f) {
+                                wasCancelled = true
+                                break
                             }
+                            if (abs(totalDx) >= dragThresholdPx) {
+                                activeDrag = true
+                                isDragging = true
+                                val initialFrac = (startFraction + totalDx / maxTravelPx).coerceIn(0f, 1f)
+                                dragFraction = initialFrac
+                                dragVelocityBoost = 0.8f
+                                change.consume()
+                                coroutineScope.launch { progress.snapTo(initialFrac) }
+                            }
+                        } else {
+                            change.consume()
+                            val nextFrac = (dragFraction + stepDelta.x / maxTravelPx).coerceIn(0f, 1f)
+                            dragFraction = nextFrac
+                            dragVelocityBoost = (abs(stepDelta.x) / 4f).coerceIn(0.3f, 2.5f)
+                            coroutineScope.launch { progress.snapTo(nextFrac) }
                         }
-                    },
-                    onDragCancel = {
+                    }
+
+                    if (wasCancelled) {
                         isDragging = false
                         dragVelocityBoost = 0f
+                        val rest = if (currentChecked) 1f else 0f
+                        dragFraction = rest
                         coroutineScope.launch {
                             progress.animateTo(
-                                targetValue = if (checked) 1f else 0f,
-                                animationSpec = spring(dampingRatio = 0.54f, stiffness = Spring.StiffnessMediumLow)
+                                targetValue = rest,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
+                            )
+                        }
+                    } else if (!activeDrag) {
+                        val next = !startChecked
+                        optimisticTarget = next
+                        dragFraction = if (next) 1f else 0f
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        currentOnCheckedChange(next)
+                    } else {
+                        val endFraction = dragFraction
+                        val velocityX = velocityTracker.calculateVelocity().x
+                        val nextChecked = when {
+                            velocityX > 180f -> true
+                            velocityX < -180f -> false
+                            !startChecked -> endFraction >= 0.28f
+                            else -> endFraction > 0.72f
+                        }
+                        val targetFraction = if (nextChecked) 1f else 0f
+                        isDragging = false
+                        dragVelocityBoost = 0f
+                        dragFraction = targetFraction
+
+                        if (nextChecked != currentChecked) {
+                            optimisticTarget = nextChecked
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            currentOnCheckedChange(nextChecked)
+                        }
+                        coroutineScope.launch {
+                            progress.snapTo(endFraction)
+                            progress.animateTo(
+                                targetValue = targetFraction,
+                                animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
                             )
                         }
                     }
-                )
+                }
             },
         contentAlignment = Alignment.Center
     ) {
@@ -1286,7 +1390,7 @@ fun LiquidGlassSwitch(
                 modifier = Modifier
                     .padding(thumbInsetDp)
                     .offset {
-                        IntOffset(x = (progress.value * maxTravelPx).roundToInt(), y = 0)
+                        IntOffset(x = (displayedFraction * maxTravelPx).roundToInt(), y = 0)
                     }
                     .size(width = thumbWidthDp, height = thumbHeightDp)
                     .drawBackdrop(

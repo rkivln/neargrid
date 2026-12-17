@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -329,6 +330,7 @@ fun ProfileScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(CircleShape)
                                 .background(if (isSelected) ElectricCobalt else ElevatedGlassSurface)
                                 .border(
@@ -337,7 +339,7 @@ fun ProfileScreen(
                                     CircleShape
                                 )
                                 .clickable { onSetLocationPrecision(key) }
-                                .padding(vertical = 9.dp)
+                                .padding(vertical = 10.dp)
                                 .testTag("precision_pill_${key.lowercase()}"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -737,7 +739,7 @@ private fun ProfileEditSheet(
                     icon = Icons.Default.Close,
                     contentDescription = "Close Edit Sheet",
                     onClick = onDismiss,
-                    size = 40.dp
+                    size = 48.dp
                 )
             }
 
@@ -898,6 +900,7 @@ private fun ProfileEditSheet(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
                                 .clip(CircleShape)
                                 .background(if (isSelected) ElectricCobalt else ElevatedGlassSurface)
                                 .border(
@@ -906,7 +909,7 @@ private fun ProfileEditSheet(
                                     CircleShape
                                 )
                                 .clickable { radiusMeters = r }
-                                .padding(vertical = 9.dp),
+                                .padding(vertical = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
