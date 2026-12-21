@@ -209,6 +209,14 @@ class NearGridRepository(private val database: AppDatabase) {
         }
     }
 
+    suspend fun unsendChatMessage(messageId: String) = withContext(Dispatchers.IO) {
+        try {
+            chatDao.markMessageUnsent(messageId)
+        } catch (e: Exception) {
+            Log.e("NearGridRepository", "Failed unsending chat message in Room", e)
+        }
+    }
+
     suspend fun startConversationForPost(post: NeighborPost): String = withContext(Dispatchers.IO) {
         val convId = "conv_${post.id}"
         val existing = conversationDao.getAllConversations().first().find { it.id == convId }

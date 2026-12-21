@@ -80,6 +80,11 @@ class FirestoreRepository(val db: FirebaseFirestore) {
                 "hideOnlineStatus" to profile.hideOnlineStatus,
                 "hideExactDistance" to profile.hideExactDistance,
                 "blockedUserIds" to profile.blockedUserIds.take(200),
+                "readReceiptsEnabled" to profile.readReceiptsEnabled,
+                "showLastSeen" to profile.showLastSeen,
+                "messageRequestPolicy" to (if (profile.messageRequestPolicy in setOf("EVERYONE", "NEIGHBORS_ONLY")) profile.messageRequestPolicy else "EVERYONE"),
+                "chatWallpaper" to (if (profile.chatWallpaper in setOf("OBSIDIAN_MESH", "COBALT_AURORA", "EMERALD_NIGHT", "CORAL_EMBER", "MINIMAL_VOID")) profile.chatWallpaper else "OBSIDIAN_MESH"),
+                "chatBubbleTheme" to (if (profile.chatBubbleTheme in setOf("ELECTRIC_COBALT", "EMERALD_MINT", "FIERY_CORAL", "AMBER_GLOW", "VIOLET_GLOW")) profile.chatBubbleTheme else "ELECTRIC_COBALT"),
                 "isOnline" to profile.isOnline,
                 "lastActiveAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -141,6 +146,11 @@ class FirestoreRepository(val db: FirebaseFirestore) {
                 isOnline = data["isOnline"] as? Boolean ?: false,
                 lastActiveAt = (data["lastActiveAt"] as? Timestamp)?.toDate()?.time
                     ?: (data["lastActiveAt"] as? Number)?.toLong() ?: 0L,
+                readReceiptsEnabled = data["readReceiptsEnabled"] as? Boolean ?: true,
+                showLastSeen = data["showLastSeen"] as? Boolean ?: true,
+                messageRequestPolicy = data["messageRequestPolicy"] as? String ?: "EVERYONE",
+                chatWallpaper = data["chatWallpaper"] as? String ?: "OBSIDIAN_MESH",
+                chatBubbleTheme = data["chatBubbleTheme"] as? String ?: "ELECTRIC_COBALT",
                 createdAt = (data["createdAt"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis()
             )
         }
@@ -903,24 +913,61 @@ class FirestoreRepository(val db: FirebaseFirestore) {
                             ?: pNames.firstOrNull()
                             ?: "Neighbor"
 
+                        val unreadRaw = data["unreadCounts"] as? Map<*, *>
+                        val unreadMap = unreadRaw?.mapNotNull { (k, v) ->
+                            val key = k as? String ?: return@mapNotNull null
+                            val value = (v as? Number)?.toInt() ?: 0
+                            key to value
+                        }?.toMap().orEmpty()
+
+                        val lastReadRaw = data["lastReadAtBy"] as? Map<*, *>
+                        val lastReadMap = lastReadRaw?.mapNotNull { (k, v) ->
+                            val key = k as? String ?: return@mapNotNull null
+                            val value = (v as? Timestamp)?.toDate()?.time ?: (v as? Number)?.toLong() ?: 0L
+                            key to value
+                        }?.toMap().orEmpty()
+
+                        val typingRaw = data["typingAtBy"] as? Map<*, *>
+                        val typingMap = typingRaw?.mapNotNull { (k, v) ->
+                            val key = k as? String ?: return@mapNotNull null
+                            val value = (v as? Timestamp)?.toDate()?.time ?: (v as? Number)?.toLong() ?: 0L
+                            key to value
+                        }?.toMap().orEmpty()
+
                         Conversation(
                             id = doc.id,
                             participantIds = pIds,
                             participantNames = pNames,
                             participantName = otherName,
+                            relatedPostId = data["relatedPostId"] as? String ?: "",
                             relatedPostTitle = data["relatedPostTitle"] as? String ?: "",
                             relatedPostType = data["relatedPostType"] as? String ?: "NEED",
                             lastMessage = data["lastMessage"] as? String ?: "",
+                            lastMessageType = data["lastMessageType"] as? String ?: "TEXT",
                             lastMessageSenderId = data["lastMessageSenderId"] as? String ?: "",
                             lastMessageTime = (data["lastMessageTime"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
                             distanceBand = data["distanceBand"] as? String ?: "within 300 m",
-                            isResolved = data["isResolved"] as? Boolean ?: false
+                            isResolved = data["isResolved"] as? Boolean ?: false,
+                            pinnedBy = (data["pinnedBy"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            archivedBy = (data["archivedBy"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            mutedBy = (data["mutedBy"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            unreadCounts = unreadMap,
+                            lastReadAtBy = lastReadMap,
+                            typingAtBy = typingMap,
+                            requestStatus = data["requestStatus"] as? String ?: "ACCEPTED",
+                            requestedBy = data["requestedBy"] as? String ?: "",
+                            wallpaperOverride = data["wallpaperOverride"] as? String,
+                            createdAt = (data["createdAt"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
+                            updatedAt = (data["updatedAt"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis()
                         )
                     } catch (e: Exception) {
                         null
                     }
                 } ?: emptyList()
-                trySend(items.sortedByDescending { it.lastMessageTime })
+                trySend(items.sortedWith(
+                    compareByDescending<Conversation> { it.pinnedBy.contains(uid) }
+                        .thenByDescending { it.lastMessageTime }
+                ))
             }
         awaitClose { listener.remove() }
     }
@@ -949,6 +996,16 @@ class FirestoreRepository(val db: FirebaseFirestore) {
                     try {
                         val data = doc.data ?: return@mapNotNull null
                         val senderId = data["senderId"] as? String ?: ""
+                        val reactionsRaw = data["reactions"] as? Map<*, *>
+                        val reactionsMap = reactionsRaw?.mapNotNull { (k, v) ->
+                            val key = k as? String ?: return@mapNotNull null
+                            val value = v as? String ?: return@mapNotNull null
+                            if (value.isBlank()) null else key to value
+                        }?.toMap().orEmpty()
+                        val waveformList = (data["audioWaveform"] as? List<*>)
+                            ?.mapNotNull { (it as? Number)?.toInt() }
+                            .orEmpty()
+
                         ChatMessage(
                             id = doc.id,
                             conversationId = conversationId,
@@ -956,9 +1013,29 @@ class FirestoreRepository(val db: FirebaseFirestore) {
                             senderName = data["senderName"] as? String ?: "Neighbor",
                             isFromCurrentUser = senderId == currentUid,
                             text = data["text"] as? String ?: "",
+                            messageType = data["messageType"] as? String
+                                ?: if (data["isPickupLocation"] as? Boolean == true) "LOCATION" else "TEXT",
                             timestamp = (data["createdAt"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
+                            updatedAt = (data["updatedAt"] as? Timestamp)?.toDate()?.time
+                                ?: (data["createdAt"] as? Timestamp)?.toDate()?.time ?: System.currentTimeMillis(),
                             isPickupLocation = data["isPickupLocation"] as? Boolean ?: false,
-                            meetingPoint = data["meetingPoint"] as? String
+                            meetingPoint = data["meetingPoint"] as? String,
+                            replyToMessageId = data["replyToMessageId"] as? String,
+                            replyToSenderName = data["replyToSenderName"] as? String,
+                            replyToPreview = data["replyToPreview"] as? String,
+                            reactions = reactionsMap,
+                            starredBy = (data["starredBy"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            readBy = (data["readBy"] as? List<*>)?.filterIsInstance<String>() ?: emptyList(),
+                            isEdited = data["isEdited"] as? Boolean ?: false,
+                            isUnsent = data["isUnsent"] as? Boolean ?: false,
+                            isForwarded = data["isForwarded"] as? Boolean ?: false,
+                            mediaUri = data["mediaUri"] as? String,
+                            mediaThumbnailBase64 = data["mediaThumbnailBase64"] as? String,
+                            audioDurationSec = (data["audioDurationSec"] as? Number)?.toInt() ?: 0,
+                            audioBase64 = data["audioBase64"] as? String,
+                            audioWaveform = waveformList,
+                            locationLabel = data["locationLabel"] as? String,
+                            locationBand = data["locationBand"] as? String
                         )
                     } catch (e: Exception) {
                         null
@@ -973,10 +1050,28 @@ class FirestoreRepository(val db: FirebaseFirestore) {
         conversationId: String,
         text: String,
         isPickupLocation: Boolean = false,
-        meetingPoint: String? = null
+        meetingPoint: String? = null,
+        messageType: String = if (isPickupLocation) "LOCATION" else "TEXT",
+        replyTo: ChatMessage? = null,
+        isForwarded: Boolean = false,
+        mediaUri: String? = null,
+        mediaThumbnailBase64: String? = null,
+        audioDurationSec: Int = 0,
+        audioBase64: String? = null,
+        audioWaveform: List<Int> = emptyList(),
+        locationLabel: String? = null,
+        locationBand: String? = null,
+        otherParticipantId: String? = null
     ): Result<Unit> = withContext(Dispatchers.IO) {
         val uid = requireUserId()
-        val safeText = text.trim().take(2000)
+        val safeType = if (messageType in setOf("TEXT", "PHOTO", "VOICE", "LOCATION")) messageType else "TEXT"
+        val fallbackLabel = when (safeType) {
+            "PHOTO" -> "Photo"
+            "VOICE" -> "Voice message (${audioDurationSec.coerceAtLeast(1)}s)"
+            "LOCATION" -> locationLabel?.takeIf { it.isNotBlank() } ?: meetingPoint ?: "Shared location"
+            else -> ""
+        }
+        val safeText = text.trim().ifBlank { fallbackLabel }.take(2000)
         if (safeText.isEmpty() || conversationId.isBlank()) {
             return@withContext Result.failure(IllegalArgumentException("Message text cannot be blank."))
         }
@@ -986,30 +1081,65 @@ class FirestoreRepository(val db: FirebaseFirestore) {
             .collection("messages")
             .document(UUID.randomUUID().toString())
 
-        val msgPayload = hashMapOf<String, Any>(
+        val msgPayload = hashMapOf<String, Any?>(
             "id" to msgDoc.id,
             "conversationId" to conversationId,
             "senderId" to uid,
             "senderName" to displayName,
             "text" to safeText,
-            "isPickupLocation" to isPickupLocation,
-            "createdAt" to FieldValue.serverTimestamp()
+            "messageType" to safeType,
+            "isPickupLocation" to (isPickupLocation || safeType == "LOCATION"),
+            "meetingPoint" to meetingPoint?.trim()?.takeIf { it.isNotEmpty() }?.take(200),
+            "replyToMessageId" to replyTo?.id,
+            "replyToSenderName" to replyTo?.senderName?.take(100),
+            "replyToPreview" to replyTo?.let {
+                when (it.messageType) {
+                    "PHOTO" -> "📷 Photo"
+                    "VOICE" -> "🎤 Voice note (${it.audioDurationSec.coerceAtLeast(1)}s)"
+                    "LOCATION" -> "📍 ${it.locationLabel ?: it.meetingPoint ?: "Location"}"
+                    else -> it.text
+                }.take(300)
+            },
+            "reactions" to emptyMap<String, String>(),
+            "starredBy" to emptyList<String>(),
+            "readBy" to listOf(uid),
+            "isEdited" to false,
+            "isUnsent" to false,
+            "isForwarded" to isForwarded,
+            "mediaUri" to mediaUri?.take(2000),
+            "mediaThumbnailBase64" to mediaThumbnailBase64?.takeIf { it.length <= 220_000 },
+            "audioDurationSec" to audioDurationSec.coerceIn(0, 120),
+            "audioBase64" to audioBase64?.takeIf { it.length <= 350_000 },
+            "audioWaveform" to audioWaveform.take(64),
+            "locationLabel" to locationLabel?.trim()?.take(200),
+            "locationBand" to locationBand?.trim()?.take(100),
+            "createdAt" to FieldValue.serverTimestamp(),
+            "updatedAt" to FieldValue.serverTimestamp()
         )
-        if (!meetingPoint.isNullOrBlank()) {
-            msgPayload["meetingPoint"] = meetingPoint.trim().take(200)
-        }
+
+        val previewText = when (safeType) {
+            "PHOTO" -> "📷 Photo"
+            "VOICE" -> "🎤 Voice note (${audioDurationSec.coerceAtLeast(1)}s)"
+            "LOCATION" -> "📍 ${locationLabel ?: meetingPoint ?: safeText}"
+            else -> safeText
+        }.take(500)
 
         try {
-            msgDoc.set(msgPayload).await()
-            // Update parent conversation
-            db.collection("conversations").document(conversationId).update(
-                mapOf(
-                    "lastMessage" to safeText.take(500),
-                    "lastMessageSenderId" to uid,
-                    "lastMessageTime" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            @Suppress("UNCHECKED_CAST")
+            msgDoc.set(msgPayload.filterValues { it != null } as Map<String, Any>).await()
+            val convRef = db.collection("conversations").document(conversationId)
+            val convUpdates = hashMapOf<String, Any>(
+                "lastMessage" to previewText,
+                "lastMessageType" to safeType,
+                "lastMessageSenderId" to uid,
+                "lastMessageTime" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp(),
+                "typingAtBy.$uid" to 0L
+            )
+            if (!otherParticipantId.isNullOrBlank()) {
+                convUpdates["unreadCounts.$otherParticipantId"] = FieldValue.increment(1)
+            }
+            convRef.update(convUpdates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1019,10 +1149,253 @@ class FirestoreRepository(val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun toggleMessageReaction(
+        conversationId: String,
+        messageId: String,
+        emoji: String,
+        currentReaction: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = requireUserId()
+        val msgDoc = db.collection("conversations")
+            .document(conversationId)
+            .collection("messages")
+            .document(messageId)
+        try {
+            val value: Any = if (currentReaction == emoji) FieldValue.delete() else emoji
+            msgDoc.update(
+                mapOf(
+                    "reactions.$uid" to value,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, msgDoc.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleMessageStar(
+        conversationId: String,
+        messageId: String,
+        currentlyStarred: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = requireUserId()
+        val msgDoc = db.collection("conversations")
+            .document(conversationId)
+            .collection("messages")
+            .document(messageId)
+        try {
+            msgDoc.update(
+                mapOf(
+                    "starredBy" to if (currentlyStarred) FieldValue.arrayRemove(uid) else FieldValue.arrayUnion(uid),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, msgDoc.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markConversationRead(
+        conversationId: String,
+        unreadIncomingMessageIds: List<String>,
+        sendReadReceipt: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = auth?.currentUser?.uid ?: return@withContext Result.success(Unit)
+        if (conversationId.isBlank()) return@withContext Result.success(Unit)
+        val convRef = db.collection("conversations").document(conversationId)
+        try {
+            val updates = hashMapOf<String, Any>(
+                "unreadCounts.$uid" to 0,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (sendReadReceipt) {
+                updates["lastReadAtBy.$uid"] = System.currentTimeMillis()
+            }
+            runCatching { convRef.update(updates).await() }
+
+            if (sendReadReceipt && unreadIncomingMessageIds.isNotEmpty()) {
+                val batch = db.batch()
+                unreadIncomingMessageIds.take(40).forEach { msgId ->
+                    val ref = convRef.collection("messages").document(msgId)
+                    batch.update(
+                        ref,
+                        mapOf(
+                            "readBy" to FieldValue.arrayUnion(uid),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+                batch.commit().await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, convRef.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateTypingStatus(
+        conversationId: String,
+        isTyping: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = auth?.currentUser?.uid ?: return@withContext Result.success(Unit)
+        if (conversationId.isBlank()) return@withContext Result.success(Unit)
+        val convRef = db.collection("conversations").document(conversationId)
+        try {
+            convRef.update(
+                mapOf(
+                    "typingAtBy.$uid" to if (isTyping) System.currentTimeMillis() else 0L,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateConversationArrayFlag(
+        conversationId: String,
+        field: String,
+        enabled: Boolean
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = requireUserId()
+        if (field !in setOf("pinnedBy", "archivedBy", "mutedBy")) {
+            return@withContext Result.failure(IllegalArgumentException("Unsupported conversation flag"))
+        }
+        val convRef = db.collection("conversations").document(conversationId)
+        try {
+            convRef.update(
+                mapOf(
+                    field to if (enabled) FieldValue.arrayUnion(uid) else FieldValue.arrayRemove(uid),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, convRef.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun markConversationUnread(conversationId: String): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = requireUserId()
+        val convRef = db.collection("conversations").document(conversationId)
+        try {
+            convRef.update(
+                mapOf(
+                    "unreadCounts.$uid" to 1,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, convRef.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateConversationRequestStatus(
+        conversationId: String,
+        status: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        requireUserId()
+        val safeStatus = if (status in setOf("PENDING", "ACCEPTED", "DECLINED")) status else "ACCEPTED"
+        val convRef = db.collection("conversations").document(conversationId)
+        try {
+            convRef.update(
+                mapOf(
+                    "requestStatus" to safeStatus,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, convRef.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateConversationWallpaper(
+        conversationId: String,
+        wallpaperId: String?
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        requireUserId()
+        val safeWallpaper = wallpaperId?.takeIf {
+            it in setOf("OBSIDIAN_MESH", "COBALT_AURORA", "EMERALD_NIGHT", "CORAL_EMBER", "MINIMAL_VOID")
+        }
+        val convRef = db.collection("conversations").document(conversationId)
+        try {
+            convRef.update(
+                mapOf(
+                    "wallpaperOverride" to safeWallpaper,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, convRef.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateChatPreferences(
+        readReceiptsEnabled: Boolean,
+        showLastSeen: Boolean,
+        messageRequestPolicy: String,
+        chatWallpaper: String,
+        chatBubbleTheme: String
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        val uid = requireUserId()
+        val docRef = db.collection("users").document(uid)
+        val safePolicy = if (messageRequestPolicy in setOf("EVERYONE", "NEIGHBORS_ONLY")) messageRequestPolicy else "EVERYONE"
+        val safeWallpaper = if (chatWallpaper in setOf("OBSIDIAN_MESH", "COBALT_AURORA", "EMERALD_NIGHT", "CORAL_EMBER", "MINIMAL_VOID")) chatWallpaper else "OBSIDIAN_MESH"
+        val safeBubble = if (chatBubbleTheme in setOf("ELECTRIC_COBALT", "EMERALD_MINT", "FIERY_CORAL", "AMBER_GLOW", "VIOLET_GLOW")) chatBubbleTheme else "ELECTRIC_COBALT"
+        try {
+            docRef.update(
+                mapOf(
+                    "readReceiptsEnabled" to readReceiptsEnabled,
+                    "showLastSeen" to showLastSeen,
+                    "messageRequestPolicy" to safePolicy,
+                    "chatWallpaper" to safeWallpaper,
+                    "chatBubbleTheme" to safeBubble,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, docRef.path, auth)
+            Result.failure(e)
+        }
+    }
+
     suspend fun editChatMessage(
         conversationId: String,
         messageId: String,
-        newText: String
+        newText: String,
+        isLatestMessage: Boolean = false
     ): Result<Unit> = withContext(Dispatchers.IO) {
         requireUserId()
         val safeText = newText.trim().take(2000)
@@ -1036,9 +1409,64 @@ class FirestoreRepository(val db: FirebaseFirestore) {
         try {
             msgDoc.update(
                 mapOf(
-                    "text" to safeText
+                    "text" to safeText,
+                    "isEdited" to true,
+                    "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            if (isLatestMessage) {
+                runCatching {
+                    db.collection("conversations").document(conversationId).update(
+                        mapOf(
+                            "lastMessage" to safeText.take(500),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, msgDoc.path, auth)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun unsendChatMessage(
+        conversationId: String,
+        messageId: String,
+        isLatestMessage: Boolean = false
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        requireUserId()
+        val msgDoc = db.collection("conversations")
+            .document(conversationId)
+            .collection("messages")
+            .document(messageId)
+        try {
+            msgDoc.update(
+                mapOf(
+                    "text" to "Message unsent",
+                    "isUnsent" to true,
+                    "mediaUri" to null,
+                    "mediaThumbnailBase64" to null,
+                    "audioBase64" to null,
+                    "audioDurationSec" to 0,
+                    "audioWaveform" to emptyList<Int>(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            if (isLatestMessage) {
+                runCatching {
+                    db.collection("conversations").document(conversationId).update(
+                        mapOf(
+                            "lastMessage" to "Message unsent",
+                            "lastMessageType" to "UNSENT",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -1094,9 +1522,18 @@ class FirestoreRepository(val db: FirebaseFirestore) {
                     "relatedPostTitle" to post.title.take(200),
                     "relatedPostType" to post.type.take(50),
                     "lastMessage" to "Connecting on \"${post.title}\"".take(500),
+                    "lastMessageType" to "TEXT",
                     "lastMessageTime" to FieldValue.serverTimestamp(),
                     "distanceBand" to post.approxDistanceBand.take(50),
                     "isResolved" to false,
+                    "pinnedBy" to emptyList<String>(),
+                    "archivedBy" to emptyList<String>(),
+                    "mutedBy" to emptyList<String>(),
+                    "unreadCounts" to emptyMap<String, Int>(),
+                    "lastReadAtBy" to emptyMap<String, Long>(),
+                    "typingAtBy" to emptyMap<String, Long>(),
+                    "requestStatus" to "ACCEPTED",
+                    "requestedBy" to uid,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -1111,7 +1548,11 @@ class FirestoreRepository(val db: FirebaseFirestore) {
         }
     }
 
-    suspend fun startDirectConversationWithNeighbor(neighborUserId: String, neighborName: String): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun startDirectConversationWithNeighbor(
+        neighborUserId: String,
+        neighborName: String,
+        asMessageRequest: Boolean = false
+    ): Result<String> = withContext(Dispatchers.IO) {
         val uid = requireUserId()
         val currentUserName = (auth?.currentUser?.displayName ?: "Neighbor").trim().take(100)
         val convId = if (uid < neighborUserId) "dm_${uid.take(8)}_${neighborUserId.take(8)}" else "dm_${neighborUserId.take(8)}_${uid.take(8)}"
@@ -1132,9 +1573,18 @@ class FirestoreRepository(val db: FirebaseFirestore) {
                     "participantIds" to listOf(uid, neighborUserId),
                     "participantNames" to listOf(currentUserName, neighborName.trim().ifBlank { "Neighbor" }.take(100)),
                     "lastMessage" to "Connecting nearby on the map",
+                    "lastMessageType" to "TEXT",
                     "lastMessageTime" to FieldValue.serverTimestamp(),
                     "distanceBand" to "nearby on map",
                     "isResolved" to false,
+                    "pinnedBy" to emptyList<String>(),
+                    "archivedBy" to emptyList<String>(),
+                    "mutedBy" to emptyList<String>(),
+                    "unreadCounts" to emptyMap<String, Int>(),
+                    "lastReadAtBy" to emptyMap<String, Long>(),
+                    "typingAtBy" to emptyMap<String, Long>(),
+                    "requestStatus" to (if (asMessageRequest) "PENDING" else "ACCEPTED"),
+                    "requestedBy" to uid,
                     "createdAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 )

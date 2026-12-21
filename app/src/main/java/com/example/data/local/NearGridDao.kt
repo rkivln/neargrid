@@ -93,6 +93,9 @@ interface ConversationDao {
     @Query("UPDATE conversations SET isResolved = :isResolved WHERE id = :id")
     suspend fun setResolved(id: String, isResolved: Boolean)
 
+    @Query("DELETE FROM conversations WHERE id = :id")
+    suspend fun deleteConversation(id: String)
+
     @Query("DELETE FROM conversations")
     suspend fun deleteAllConversations()
 }
@@ -101,6 +104,9 @@ interface ConversationDao {
 interface ChatMessageDao {
     @Query("SELECT * FROM chat_messages WHERE conversationId = :conversationId ORDER BY timestamp ASC")
     fun getMessagesForConversation(conversationId: String): Flow<List<ChatMessage>>
+
+    @Query("SELECT * FROM chat_messages WHERE id = :id LIMIT 1")
+    suspend fun getMessageById(id: String): ChatMessage?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessage)
@@ -111,8 +117,11 @@ interface ChatMessageDao {
     @Query("DELETE FROM chat_messages WHERE id = :id")
     suspend fun deleteMessage(id: String)
 
-    @Query("UPDATE chat_messages SET text = :text WHERE id = :id")
-    suspend fun updateMessageText(id: String, text: String)
+    @Query("UPDATE chat_messages SET text = :text, isEdited = 1, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateMessageText(id: String, text: String, updatedAt: Long = System.currentTimeMillis())
+
+    @Query("UPDATE chat_messages SET text = 'Message unsent', isUnsent = 1, mediaUri = NULL, mediaThumbnailBase64 = NULL, audioBase64 = NULL, audioWaveform = '[]', audioDurationSec = 0, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun markMessageUnsent(id: String, updatedAt: Long = System.currentTimeMillis())
 
     @Query("DELETE FROM chat_messages")
     suspend fun deleteAllMessages()

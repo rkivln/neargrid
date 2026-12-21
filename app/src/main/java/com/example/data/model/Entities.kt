@@ -27,6 +27,11 @@ data class UserProfile(
     val geohash: String = "",
     val isOnline: Boolean = false,
     val lastActiveAt: Long = 0L,
+    val readReceiptsEnabled: Boolean = true,
+    val showLastSeen: Boolean = true,
+    val messageRequestPolicy: String = "EVERYONE", // "EVERYONE", "NEIGHBORS_ONLY"
+    val chatWallpaper: String = "OBSIDIAN_MESH",
+    val chatBubbleTheme: String = "ELECTRIC_COBALT",
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -109,10 +114,20 @@ data class Conversation(
     val relatedPostTitle: String = "",
     val relatedPostType: String = "",
     val lastMessage: String = "",
+    val lastMessageType: String = "TEXT", // TEXT, PHOTO, VOICE, LOCATION, UNSENT
     val lastMessageSenderId: String = "",
     val lastMessageTime: Long = System.currentTimeMillis(),
     val distanceBand: String = "within 300 m",
     val isResolved: Boolean = false,
+    val pinnedBy: List<String> = emptyList(),
+    val archivedBy: List<String> = emptyList(),
+    val mutedBy: List<String> = emptyList(),
+    val unreadCounts: Map<String, Int> = emptyMap(),
+    val lastReadAtBy: Map<String, Long> = emptyMap(),
+    val typingAtBy: Map<String, Long> = emptyMap(),
+    val requestStatus: String = "ACCEPTED", // PENDING, ACCEPTED, DECLINED
+    val requestedBy: String = "",
+    val wallpaperOverride: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -125,9 +140,27 @@ data class ChatMessage(
     val senderName: String = "",
     val isFromCurrentUser: Boolean = false,
     val text: String = "",
+    val messageType: String = "TEXT", // TEXT, PHOTO, VOICE, LOCATION
     val timestamp: Long = System.currentTimeMillis(),
+    val updatedAt: Long = System.currentTimeMillis(),
     val isPickupLocation: Boolean = false,
-    val meetingPoint: String? = null
+    val meetingPoint: String? = null,
+    val replyToMessageId: String? = null,
+    val replyToSenderName: String? = null,
+    val replyToPreview: String? = null,
+    val reactions: Map<String, String> = emptyMap(),
+    val starredBy: List<String> = emptyList(),
+    val readBy: List<String> = emptyList(),
+    val isEdited: Boolean = false,
+    val isUnsent: Boolean = false,
+    val isForwarded: Boolean = false,
+    val mediaUri: String? = null,
+    val mediaThumbnailBase64: String? = null,
+    val audioDurationSec: Int = 0,
+    val audioBase64: String? = null,
+    val audioWaveform: List<Int> = emptyList(),
+    val locationLabel: String? = null,
+    val locationBand: String? = null
 )
 
 @Entity(tableName = "grid_cells")

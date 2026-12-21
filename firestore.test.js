@@ -451,3 +451,161 @@ test("Reports, support_tickets, and telemetry_logs enforce strict owner isolatio
   await assertFails(bobDb.collection("telemetry_logs").doc("log_1").get());
   await assertFails(aliceDb.collection("telemetry_logs").doc("log_1").delete());
 });
+
+// 8. Rich messaging upgrade (reactions, stars, read receipts, edit/unsend, prefs, media size caps)
+test("Rich messaging fields enforce participant scope, sender-only edit/unsend, and payload caps", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const charlieDb = testEnv.authenticatedContext(CHARLIE_UID).firestore();
+  const ts = serverNow();
+
+  // User messaging preferences & themes
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      displayName: "Alice",
+      readReceiptsEnabled: false,
+      showLastSeen: true,
+      messageRequestPolicy: "NEIGHBORS_ONLY",
+      chatWallpaper: "COBALT_AURORA",
+      chatBubbleTheme: "EMERALD_MINT",
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      chatWallpaper: "INVALID_THEME",
+      updatedAt: ts,
+    })
+  );
+
+  // Conversation with per-user metadata maps
+  const convRef = aliceDb.collection("conversations").doc("conv_rich_1");
+  await assertSucceeds(
+    convRef.set({
+      id: "conv_rich_1",
+      participantIds: [ALICE_UID, BOB_UID],
+      participantNames: ["Alice", "Bob"],
+      lastMessage: "Hello Bob",
+      lastMessageType: "TEXT",
+      lastMessageSenderId: ALICE_UID,
+      pinnedBy: [ALICE_UID],
+      archivedBy: [],
+      mutedBy: [],
+      unreadCounts: { [BOB_UID]: 1 },
+      lastReadAtBy: {},
+      typingAtBy: {},
+      requestStatus: "PENDING",
+      requestedBy: ALICE_UID,
+      wallpaperOverride: null,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob can accept request and pin thread
+  await assertSucceeds(
+    bobDb.collection("conversations").doc("conv_rich_1").update({
+      requestStatus: "ACCEPTED",
+      pinnedBy: [ALICE_UID, BOB_UID],
+      updatedAt: ts,
+    })
+  );
+
+  // Charlie cannot read or update conversation
+  await assertFails(charlieDb.collection("conversations").doc("conv_rich_1").get());
+  await assertFails(
+    charlieDb.collection("conversations").doc("conv_rich_1").update({
+      requestStatus: "DECLINED",
+      updatedAt: ts,
+    })
+  );
+
+  // Alice sends a reply message
+  const msgRef = convRef.collection("messages").doc("msg_rich_1");
+  await assertSucceeds(
+    msgRef.set({
+      id: "msg_rich_1",
+      conversationId: "conv_rich_1",
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      text: "Check the Oakwood gate light",
+      messageType: "TEXT",
+      replyToMessageId: "msg_prev",
+      replyToSenderName: "Bob",
+      replyToPreview: "Is it dark tonight?",
+      reactions: {},
+      starredBy: [],
+      readBy: [ALICE_UID],
+      isEdited: false,
+      isUnsent: false,
+      isForwarded: false,
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+
+  // Bob can react, star, and mark read
+  await assertSucceeds(
+    bobDb.collection("conversations").doc("conv_rich_1").collection("messages").doc("msg_rich_1").update({
+      reactions: { [BOB_UID]: "👍" },
+      starredBy: [BOB_UID],
+      readBy: [ALICE_UID, BOB_UID],
+      updatedAt: ts,
+    })
+  );
+
+  // Bob CANNOT edit Alice's text or unsend Alice's message
+  await assertFails(
+    bobDb.collection("conversations").doc("conv_rich_1").collection("messages").doc("msg_rich_1").update({
+      text: "Tampered text",
+      isEdited: true,
+      updatedAt: ts,
+    })
+  );
+
+  // Charlie CANNOT react to Alice & Bob's message
+  await assertFails(
+    charlieDb.collection("conversations").doc("conv_rich_1").collection("messages").doc("msg_rich_1").update({
+      reactions: { [CHARLIE_UID]: "❤️" },
+      updatedAt: ts,
+    })
+  );
+
+  // Alice CAN edit and unsend her own message
+  await assertSucceeds(
+    msgRef.update({
+      text: "Edited: Check the east gate light",
+      isEdited: true,
+      updatedAt: ts,
+    })
+  );
+  await assertSucceeds(
+    msgRef.update({
+      text: "Message unsent",
+      isUnsent: true,
+      mediaThumbnailBase64: null,
+      audioBase64: null,
+      audioDurationSec: 0,
+      audioWaveform: [],
+      updatedAt: ts,
+    })
+  );
+
+  // Oversized thumbnail (>220000 chars) rejected
+  await assertFails(
+    convRef.collection("messages").doc("msg_big_photo").set({
+      id: "msg_big_photo",
+      conversationId: "conv_rich_1",
+      senderId: ALICE_UID,
+      senderName: "Alice",
+      text: "Photo",
+      messageType: "PHOTO",
+      mediaThumbnailBase64: "A".repeat(220001),
+      createdAt: ts,
+      updatedAt: ts,
+    })
+  );
+});
+

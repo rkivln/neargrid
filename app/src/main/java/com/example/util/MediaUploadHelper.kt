@@ -106,4 +106,42 @@ object MediaUploadHelper {
             compressAndEncodeUri(context, uriStr)
         }
     }
+
+    /**
+     * Produces a compact chat thumbnail Data URL guaranteed to fit comfortably inside
+     * Firestore chat message limits (<= 200k characters) while looking crisp in bubbles.
+     */
+    suspend fun compressChatPhotoThumbnail(context: Context, uriString: String): String? = withContext(Dispatchers.IO) {
+        if (uriString.isBlank()) return@withContext null
+        if (uriString.startsWith("data:image/", ignoreCase = true) && uriString.length <= 200_000) {
+            return@withContext uriString
+        }
+        try {
+            val uri = Uri.parse(uriString)
+            val inputStream = context.contentResolver.openInputStream(uri) ?: return@withContext null
+            val originalBitmap = inputStream.use { BitmapFactory.decodeStream(it) } ?: return@withContext null
+
+            var maxDim = 540
+            var quality = 74
+            var result: String? = null
+            while (maxDim >= 240 && result == null) {
+                val scaled = scaleBitmapDown(originalBitmap, maxDim)
+                val out = ByteArrayOutputStream()
+                scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                if (scaled != originalBitmap) scaled.recycle()
+                val candidate = formatAsDataUrl(out.toByteArray(), "image/jpeg")
+                if (candidate.length <= 200_000) {
+                    result = candidate
+                } else {
+                    maxDim -= 100
+                    quality = (quality - 10).coerceAtLeast(45)
+                }
+            }
+            originalBitmap.recycle()
+            result
+        } catch (e: Throwable) {
+            android.util.Log.e("MediaUploadHelper", "Error creating chat thumbnail: ${e.message}", e)
+            null
+        }
+    }
 }

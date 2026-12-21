@@ -54,6 +54,11 @@ service cloud.firestore {
              (!('hideOnlineStatus' in data) || data.hideOnlineStatus is bool) &&
              (!('hideExactDistance' in data) || data.hideExactDistance is bool) &&
              (!('blockedUserIds' in data) || (data.blockedUserIds is list && data.blockedUserIds.size() <= 200)) &&
+             (!('readReceiptsEnabled' in data) || data.readReceiptsEnabled is bool) &&
+             (!('showLastSeen' in data) || data.showLastSeen is bool) &&
+             (!('messageRequestPolicy' in data) || data.messageRequestPolicy in ['EVERYONE', 'NEIGHBORS_ONLY']) &&
+             (!('chatWallpaper' in data) || data.chatWallpaper in ['OBSIDIAN_MESH', 'COBALT_AURORA', 'EMERALD_NIGHT', 'CORAL_EMBER', 'MINIMAL_VOID']) &&
+             (!('chatBubbleTheme' in data) || data.chatBubbleTheme in ['ELECTRIC_COBALT', 'EMERALD_MINT', 'FIERY_CORAL', 'AMBER_GLOW', 'VIOLET_GLOW']) &&
              (!('lastActiveAt' in data) || isServerTimestamp(data.lastActiveAt) || data.lastActiveAt is int || data.lastActiveAt is timestamp);
     }
 
@@ -121,12 +126,22 @@ service cloud.firestore {
              data.participantIds is list && data.participantIds.size() == 2 &&
              (!('participantNames' in data) || (data.participantNames is list && data.participantNames.size() <= 2)) &&
              (!('lastMessage' in data) || (data.lastMessage is string && data.lastMessage.size() <= 500)) &&
+             (!('lastMessageType' in data) || data.lastMessageType in ['TEXT', 'PHOTO', 'VOICE', 'LOCATION', 'UNSENT']) &&
              (!('lastMessageSenderId' in data) || (data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128)) &&
              (!('relatedPostId' in data) || (data.relatedPostId is string && data.relatedPostId.size() <= 128)) &&
              (!('relatedPostTitle' in data) || (data.relatedPostTitle is string && data.relatedPostTitle.size() <= 200)) &&
              (!('relatedPostType' in data) || (data.relatedPostType is string && data.relatedPostType.size() <= 50)) &&
              (!('distanceBand' in data) || (data.distanceBand is string && data.distanceBand.size() <= 50)) &&
-             (!('isResolved' in data) || data.isResolved is bool);
+             (!('isResolved' in data) || data.isResolved is bool) &&
+             (!('pinnedBy' in data) || (data.pinnedBy is list && data.pinnedBy.size() <= 2)) &&
+             (!('archivedBy' in data) || (data.archivedBy is list && data.archivedBy.size() <= 2)) &&
+             (!('mutedBy' in data) || (data.mutedBy is list && data.mutedBy.size() <= 2)) &&
+             (!('unreadCounts' in data) || (data.unreadCounts is map && data.unreadCounts.size() <= 2)) &&
+             (!('lastReadAtBy' in data) || (data.lastReadAtBy is map && data.lastReadAtBy.size() <= 2)) &&
+             (!('typingAtBy' in data) || (data.typingAtBy is map && data.typingAtBy.size() <= 2)) &&
+             (!('requestStatus' in data) || data.requestStatus in ['PENDING', 'ACCEPTED', 'DECLINED']) &&
+             (!('requestedBy' in data) || (data.requestedBy is string && data.requestedBy.size() <= 128)) &&
+             (!('wallpaperOverride' in data) || data.wallpaperOverride == null || data.wallpaperOverride in ['OBSIDIAN_MESH', 'COBALT_AURORA', 'EMERALD_NIGHT', 'CORAL_EMBER', 'MINIMAL_VOID']);
     }
 
     // Validation for ChatMessage
@@ -136,8 +151,26 @@ service cloud.firestore {
              data.senderId is string && data.senderId.size() > 0 &&
              data.senderName is string && data.senderName.size() <= 100 &&
              data.text is string && data.text.size() > 0 && data.text.size() <= 2000 &&
+             (!('messageType' in data) || data.messageType in ['TEXT', 'PHOTO', 'VOICE', 'LOCATION']) &&
              (!('isPickupLocation' in data) || data.isPickupLocation is bool) &&
-             (!('meetingPoint' in data) || data.meetingPoint == null || (data.meetingPoint is string && data.meetingPoint.size() <= 200));
+             (!('meetingPoint' in data) || data.meetingPoint == null || (data.meetingPoint is string && data.meetingPoint.size() <= 200)) &&
+             (!('replyToMessageId' in data) || data.replyToMessageId == null || (data.replyToMessageId is string && data.replyToMessageId.size() <= 128)) &&
+             (!('replyToSenderName' in data) || data.replyToSenderName == null || (data.replyToSenderName is string && data.replyToSenderName.size() <= 100)) &&
+             (!('replyToPreview' in data) || data.replyToPreview == null || (data.replyToPreview is string && data.replyToPreview.size() <= 300)) &&
+             (!('reactions' in data) || (data.reactions is map && data.reactions.size() <= 10)) &&
+             (!('starredBy' in data) || (data.starredBy is list && data.starredBy.size() <= 2)) &&
+             (!('readBy' in data) || (data.readBy is list && data.readBy.size() <= 2)) &&
+             (!('isEdited' in data) || data.isEdited is bool) &&
+             (!('isUnsent' in data) || data.isUnsent is bool) &&
+             (!('isForwarded' in data) || data.isForwarded is bool) &&
+             (!('mediaUri' in data) || data.mediaUri == null || (data.mediaUri is string && data.mediaUri.size() <= 2000)) &&
+             (!('mediaThumbnailBase64' in data) || data.mediaThumbnailBase64 == null || (data.mediaThumbnailBase64 is string && data.mediaThumbnailBase64.size() <= 220000)) &&
+             (!('audioDurationSec' in data) || (data.audioDurationSec is int && data.audioDurationSec >= 0 && data.audioDurationSec <= 120)) &&
+             (!('audioBase64' in data) || data.audioBase64 == null || (data.audioBase64 is string && data.audioBase64.size() <= 350000)) &&
+             (!('audioWaveform' in data) || (data.audioWaveform is list && data.audioWaveform.size() <= 64)) &&
+             (!('locationLabel' in data) || data.locationLabel == null || (data.locationLabel is string && data.locationLabel.size() <= 200)) &&
+             (!('locationBand' in data) || data.locationBand == null || (data.locationBand is string && data.locationBand.size() <= 100)) &&
+             (!('updatedAt' in data) || isServerTimestamp(data.updatedAt) || data.updatedAt is timestamp);
     }
 
     // Validation for GeohashMessage
@@ -350,12 +383,17 @@ service cloud.firestore {
         allow update: if isSignedIn() &&
                          isValidId(conversationId) &&
                          isValidId(messageId) &&
-                         existing().senderId == request.auth.uid &&
+                         request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds &&
                          incoming().id == existing().id &&
                          incoming().senderId == existing().senderId &&
                          incoming().conversationId == existing().conversationId &&
                          incoming().createdAt == existing().createdAt &&
-                         isValidChatMessage(incoming());
+                         isValidChatMessage(incoming()) && (
+                           // Action 1: Sender full edit or unsend
+                           existing().senderId == request.auth.uid ||
+                           // Action 2: Participant reaction, star, or read receipt update
+                           incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'starredBy', 'readBy', 'updatedAt'])
+                         );
         allow delete: if isSignedIn() &&
                          isValidId(conversationId) &&
                          isValidId(messageId) &&

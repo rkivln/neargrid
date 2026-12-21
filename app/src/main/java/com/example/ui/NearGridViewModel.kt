@@ -101,6 +101,12 @@ data class NearGridUiState(
     val showProfileScreen: Boolean = false,
     val showUserProfileEditor: Boolean = false,
     val showAppSettingsScreen: Boolean = false,
+    val showChatSettingsScreen: Boolean = false,
+    val readReceiptsEnabled: Boolean = true,
+    val showLastSeen: Boolean = true,
+    val messageRequestPolicy: String = "EVERYONE",
+    val chatWallpaper: String = "OBSIDIAN_MESH",
+    val chatBubbleTheme: String = "ELECTRIC_COBALT",
     val appSettings: AppSettings = AppSettings(),
     val storageUsage: StorageUsage = StorageUsage(),
     val supportTicketStatus: String? = null,
@@ -175,6 +181,7 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
     private val _firestoreIssues = MutableStateFlow<List<CommunityIssue>>(emptyList())
     private val _firestoreConversations = MutableStateFlow<List<Conversation>>(emptyList())
     private val _firestoreUsers = MutableStateFlow<List<UserProfile>>(emptyList())
+    val allUsers: StateFlow<List<UserProfile>> = _firestoreUsers.asStateFlow()
 
     // Real-time nearby users within selected discovery radius
     val nearbyNeighbors: StateFlow<List<NearbyNeighbor>> = combine(
@@ -723,8 +730,13 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
                                         val isFromOtherUser = conv.lastMessageSenderId.isNotBlank() &&
                                             conv.lastMessageSenderId != currentUid
                                         val isNotActiveScreen = conv.id != activeConvId
+                                        val isMuted = conv.mutedBy.contains(currentUid)
+                                        val isArchived = conv.archivedBy.contains(currentUid)
+                                        val isDeclined = conv.requestStatus == "DECLINED"
+                                        val otherUid = conv.participantIds.firstOrNull { it != currentUid }
+                                        val isBlocked = otherUid != null && _uiState.value.blockedUserIds.contains(otherUid)
 
-                                        if (isFromOtherUser && isNotActiveScreen) {
+                                        if (isFromOtherUser && isNotActiveScreen && !isMuted && !isArchived && !isDeclined && !isBlocked) {
                                             com.example.util.ChatNotificationManager.showChatNotification(
                                                 context = getApplication(),
                                                 conversationId = conv.id,
@@ -743,6 +755,14 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
                             }
 
                             _firestoreConversations.value = convs
+
+                            // Keep open conversation synced with live pin/mute/archive/typing/request/wallpaper updates
+                            val active = _uiState.value.activeConversation
+                            if (active != null) {
+                                convs.find { it.id == active.id }?.let { fresh ->
+                                    _uiState.value = _uiState.value.copy(activeConversation = fresh)
+                                }
+                            }
                         }
                 }
             }
@@ -766,6 +786,11 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
             locationPrecision = if (preserveLocalToggles) current.locationPrecision else profile.locationPrecision,
             hideOnlineStatus = if (preserveLocalToggles) current.hideOnlineStatus else profile.hideOnlineStatus,
             hideExactDistance = if (preserveLocalToggles) current.hideExactDistance else profile.hideExactDistance,
+            readReceiptsEnabled = if (preserveLocalToggles) current.readReceiptsEnabled else profile.readReceiptsEnabled,
+            showLastSeen = if (preserveLocalToggles) current.showLastSeen else profile.showLastSeen,
+            messageRequestPolicy = if (preserveLocalToggles) current.messageRequestPolicy else profile.messageRequestPolicy,
+            chatWallpaper = if (preserveLocalToggles) current.chatWallpaper else profile.chatWallpaper,
+            chatBubbleTheme = if (preserveLocalToggles) current.chatBubbleTheme else profile.chatBubbleTheme,
             blockedUserIds = profile.blockedUserIds
         )
     }
@@ -1141,11 +1166,254 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun sendMessageToActive(text: String, isMeetingPoint: Boolean = false, meetingPoint: String? = null) {
+    fun openChatSettings() {
+        _uiState.value = _uiState.value.copy(showChatSettingsScreen = true)
+    }
+
+    fun closeChatSettings() {
+        _uiState.value = _uiState.value.copy(showChatSettingsScreen = false)
+    }
+
+    fun updateChatPreferences(
+        readReceiptsEnabled: Boolean = _uiState.value.readReceiptsEnabled,
+        showLastSeen: Boolean = _uiState.value.showLastSeen,
+        messageRequestPolicy: String = _uiState.value.messageRequestPolicy,
+        chatWallpaper: String = _uiState.value.chatWallpaper,
+        chatBubbleTheme: String = _uiState.value.chatBubbleTheme
+    ) {
+        lastLocalProfileMutationNano = System.nanoTime()
+        pendingProfileWritesCount += 1
+        _uiState.value = _uiState.value.copy(
+            readReceiptsEnabled = readReceiptsEnabled,
+            showLastSeen = showLastSeen,
+            messageRequestPolicy = messageRequestPolicy,
+            chatWallpaper = chatWallpaper,
+            chatBubbleTheme = chatBubbleTheme,
+            hideOnlineStatus = !showLastSeen
+        )
+        launchSafely("updateChatPreferences") {
+            try {
+                requireFirestoreRepository().updateChatPreferences(
+                    readReceiptsEnabled = readReceiptsEnabled,
+                    showLastSeen = showLastSeen,
+                    messageRequestPolicy = messageRequestPolicy,
+                    chatWallpaper = chatWallpaper,
+                    chatBubbleTheme = chatBubbleTheme
+                )
+            } finally {
+                pendingProfileWritesCount = (pendingProfileWritesCount - 1).coerceAtLeast(0)
+            }
+        }
+    }
+
+    fun sendMessageToActive(
+        text: String,
+        isMeetingPoint: Boolean = false,
+        meetingPoint: String? = null,
+        replyTo: ChatMessage? = null,
+        locationLabel: String? = null,
+        locationBand: String? = null
+    ) {
         val active = _uiState.value.activeConversation ?: return
-        if (text.isBlank()) return
+        if (text.isBlank() && !isMeetingPoint && locationLabel.isNullOrBlank()) return
+        val otherUid = active.participantIds.firstOrNull { it != currentUserId }
         launchSafely("sendMessageToActive") {
-            requireFirestoreRepository().sendMessage(active.id, text.trim(), isMeetingPoint, meetingPoint)
+            requireFirestoreRepository().sendMessage(
+                conversationId = active.id,
+                text = text.trim(),
+                isPickupLocation = isMeetingPoint,
+                meetingPoint = meetingPoint ?: locationLabel,
+                messageType = if (isMeetingPoint || !locationLabel.isNullOrBlank()) "LOCATION" else "TEXT",
+                replyTo = replyTo,
+                locationLabel = locationLabel ?: meetingPoint,
+                locationBand = locationBand ?: active.distanceBand,
+                otherParticipantId = otherUid
+            )
+        }
+    }
+
+    fun sendPhotoToActive(uriString: String, caption: String = "", replyTo: ChatMessage? = null) {
+        val active = _uiState.value.activeConversation ?: return
+        val otherUid = active.participantIds.firstOrNull { it != currentUserId }
+        launchSafely("sendPhotoToActive") {
+            val thumbnail = com.example.util.MediaUploadHelper.compressChatPhotoThumbnail(getApplication(), uriString)
+            requireFirestoreRepository().sendMessage(
+                conversationId = active.id,
+                text = caption.ifBlank { "Photo" },
+                messageType = "PHOTO",
+                replyTo = replyTo,
+                mediaUri = uriString,
+                mediaThumbnailBase64 = thumbnail,
+                otherParticipantId = otherUid
+            )
+        }
+    }
+
+    fun sendVoiceNoteToActive(
+        filePath: String,
+        durationSec: Int,
+        audioBase64: String?,
+        waveform: List<Int>,
+        replyTo: ChatMessage? = null
+    ) {
+        val active = _uiState.value.activeConversation ?: return
+        val otherUid = active.participantIds.firstOrNull { it != currentUserId }
+        launchSafely("sendVoiceNoteToActive") {
+            requireFirestoreRepository().sendMessage(
+                conversationId = active.id,
+                text = "Voice note (${durationSec}s)",
+                messageType = "VOICE",
+                replyTo = replyTo,
+                mediaUri = filePath,
+                audioDurationSec = durationSec,
+                audioBase64 = audioBase64,
+                audioWaveform = waveform,
+                otherParticipantId = otherUid
+            )
+        }
+    }
+
+    fun toggleMessageReaction(conversationId: String, message: ChatMessage, emoji: String) {
+        val uid = currentUserId
+        val current = message.reactions[uid]
+        launchSafely("toggleMessageReaction") {
+            requireFirestoreRepository().toggleMessageReaction(conversationId, message.id, emoji, current)
+        }
+    }
+
+    fun toggleMessageStar(conversationId: String, message: ChatMessage) {
+        val uid = currentUserId
+        val isStarred = message.starredBy.contains(uid)
+        launchSafely("toggleMessageStar") {
+            requireFirestoreRepository().toggleMessageStar(conversationId, message.id, isStarred)
+        }
+    }
+
+    fun markActiveConversationRead(messages: List<ChatMessage>) {
+        val active = _uiState.value.activeConversation ?: return
+        val uid = currentUserId
+        if (uid.isBlank()) return
+        val unreadIncomingIds = messages
+            .filter { !it.isFromCurrentUser && !it.readBy.contains(uid) }
+            .map { it.id }
+        val hasUnreadBadge = (active.unreadCounts[uid] ?: 0) > 0
+        if (unreadIncomingIds.isEmpty() && !hasUnreadBadge) return
+
+        launchSafely("markActiveConversationRead") {
+            requireFirestoreRepository().markConversationRead(
+                conversationId = active.id,
+                unreadIncomingMessageIds = unreadIncomingIds,
+                sendReadReceipt = _uiState.value.readReceiptsEnabled
+            )
+        }
+    }
+
+    fun updateActiveTypingStatus(isTyping: Boolean) {
+        val active = _uiState.value.activeConversation ?: return
+        launchSafely("updateActiveTypingStatus") {
+            requireFirestoreRepository().updateTypingStatus(active.id, isTyping)
+        }
+    }
+
+    fun forwardChatMessage(source: ChatMessage, targetConversation: Conversation) {
+        val otherUid = targetConversation.participantIds.firstOrNull { it != currentUserId }
+        launchSafely("forwardChatMessage") {
+            requireFirestoreRepository().sendMessage(
+                conversationId = targetConversation.id,
+                text = source.text,
+                isPickupLocation = source.isPickupLocation,
+                meetingPoint = source.meetingPoint,
+                messageType = source.messageType,
+                isForwarded = true,
+                mediaUri = source.mediaUri,
+                mediaThumbnailBase64 = source.mediaThumbnailBase64,
+                audioDurationSec = source.audioDurationSec,
+                audioBase64 = source.audioBase64,
+                audioWaveform = source.audioWaveform,
+                locationLabel = source.locationLabel,
+                locationBand = source.locationBand,
+                otherParticipantId = otherUid
+            )
+        }
+    }
+
+    fun togglePinConversation(conversation: Conversation) {
+        val uid = currentUserId
+        val nextPinned = !conversation.pinnedBy.contains(uid)
+        launchSafely("togglePinConversation") {
+            requireFirestoreRepository().updateConversationArrayFlag(conversation.id, "pinnedBy", nextPinned)
+        }
+    }
+
+    fun toggleArchiveConversation(conversation: Conversation) {
+        val uid = currentUserId
+        val nextArchived = !conversation.archivedBy.contains(uid)
+        launchSafely("toggleArchiveConversation") {
+            requireFirestoreRepository().updateConversationArrayFlag(conversation.id, "archivedBy", nextArchived)
+        }
+    }
+
+    fun toggleMuteConversation(conversation: Conversation) {
+        val uid = currentUserId
+        val nextMuted = !conversation.mutedBy.contains(uid)
+        launchSafely("toggleMuteConversation") {
+            requireFirestoreRepository().updateConversationArrayFlag(conversation.id, "mutedBy", nextMuted)
+        }
+    }
+
+    fun markConversationUnread(conversation: Conversation) {
+        launchSafely("markConversationUnread") {
+            requireFirestoreRepository().markConversationUnread(conversation.id)
+        }
+    }
+
+    fun acceptMessageRequest(conversation: Conversation) {
+        launchSafely("acceptMessageRequest") {
+            requireFirestoreRepository().updateConversationRequestStatus(conversation.id, "ACCEPTED")
+        }
+    }
+
+    fun declineMessageRequest(conversation: Conversation) {
+        launchSafely("declineMessageRequest") {
+            requireFirestoreRepository().updateConversationRequestStatus(conversation.id, "DECLINED")
+            if (_uiState.value.activeConversation?.id == conversation.id) {
+                closeConversation()
+            }
+        }
+    }
+
+    fun updateConversationWallpaper(conversationId: String, wallpaperId: String?) {
+        launchSafely("updateConversationWallpaper") {
+            requireFirestoreRepository().updateConversationWallpaper(conversationId, wallpaperId)
+        }
+    }
+
+    fun startChatWithUser(user: UserProfile) {
+        val asRequest = user.messageRequestPolicy == "NEIGHBORS_ONLY"
+        launchSafely("startChatWithUser") {
+            val result = requireFirestoreRepository().startDirectConversationWithNeighbor(
+                neighborUserId = user.userId,
+                neighborName = user.displayName.ifBlank { "Neighbor" },
+                asMessageRequest = asRequest
+            )
+            val convId = result.getOrNull() ?: return@launchSafely
+            val existing = _firestoreConversations.value.find { it.id == convId }
+            val conv = existing ?: Conversation(
+                id = convId,
+                participantIds = listOf(currentUserId, user.userId),
+                participantNames = listOf(_uiState.value.userNickname, user.displayName.ifBlank { "Neighbor" }),
+                participantName = user.displayName.ifBlank { "Neighbor" },
+                relatedPostTitle = "Direct Message",
+                relatedPostType = "DM",
+                lastMessage = "",
+                distanceBand = user.cellName.ifBlank { "Nearby" },
+                requestStatus = if (asRequest) "PENDING" else "ACCEPTED",
+                requestedBy = currentUserId
+            )
+            _uiState.value = _uiState.value.copy(
+                activeConversation = conv,
+                currentDestination = NavigationDestination.INBOX
+            )
         }
     }
 
@@ -1156,10 +1424,17 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    fun editChatMessage(conversationId: String, messageId: String, newText: String) {
+    fun unsendChatMessage(conversationId: String, messageId: String, isLatestMessage: Boolean = false) {
+        launchSafely("unsendChatMessage") {
+            requireFirestoreRepository().unsendChatMessage(conversationId, messageId, isLatestMessage)
+            requireLocalRepository().unsendChatMessage(messageId)
+        }
+    }
+
+    fun editChatMessage(conversationId: String, messageId: String, newText: String, isLatestMessage: Boolean = false) {
         if (newText.isBlank()) return
         launchSafely("editChatMessage") {
-            requireFirestoreRepository().editChatMessage(conversationId, messageId, newText.trim())
+            requireFirestoreRepository().editChatMessage(conversationId, messageId, newText.trim(), isLatestMessage)
             requireLocalRepository().editChatMessage(messageId, newText.trim())
         }
     }
@@ -1329,7 +1604,12 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
                         locationPrecision = locationPrecision,
                         hideOnlineStatus = hideOnlineStatus,
                         hideExactDistance = hideExactDistance,
-                        blockedUserIds = _uiState.value.blockedUserIds
+                        blockedUserIds = _uiState.value.blockedUserIds,
+                        readReceiptsEnabled = _uiState.value.readReceiptsEnabled,
+                        showLastSeen = _uiState.value.showLastSeen,
+                        messageRequestPolicy = _uiState.value.messageRequestPolicy,
+                        chatWallpaper = _uiState.value.chatWallpaper,
+                        chatBubbleTheme = _uiState.value.chatBubbleTheme
                     )
                     requireFirestoreRepository().saveUserProfile(profile)
                 } finally {
@@ -1394,7 +1674,12 @@ class NearGridViewModel(application: Application) : AndroidViewModel(application
                     locationPrecision = state.locationPrecision,
                     hideOnlineStatus = state.hideOnlineStatus,
                     hideExactDistance = state.hideExactDistance,
-                    blockedUserIds = state.blockedUserIds
+                    blockedUserIds = state.blockedUserIds,
+                    readReceiptsEnabled = state.readReceiptsEnabled,
+                    showLastSeen = state.showLastSeen,
+                    messageRequestPolicy = state.messageRequestPolicy,
+                    chatWallpaper = state.chatWallpaper,
+                    chatBubbleTheme = state.chatBubbleTheme
                 )
                 requireFirestoreRepository().saveUserProfile(profile)
             } finally {

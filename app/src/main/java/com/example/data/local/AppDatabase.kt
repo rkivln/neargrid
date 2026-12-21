@@ -27,10 +27,10 @@ import com.example.data.model.PostComment
         GridCell::class,
         PostComment::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
-@TypeConverters(StringListConverter::class)
+@TypeConverters(StringListConverter::class, MessagingConverters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun neighborPostDao(): NeighborPostDao
     abstract fun communityIssueDao(): CommunityIssueDao
@@ -88,6 +88,48 @@ abstract class AppDatabase : RoomDatabase() {
             try {
                 execSql("ALTER TABLE `community_issues` ADD COLUMN `upvoterIds` TEXT NOT NULL DEFAULT '[]'")
             } catch (ignored: Exception) {}
+
+            // Version 7: Rich messaging columns on conversations
+            val conversationColumns = listOf(
+                "ALTER TABLE `conversations` ADD COLUMN `lastMessageType` TEXT NOT NULL DEFAULT 'TEXT'",
+                "ALTER TABLE `conversations` ADD COLUMN `pinnedBy` TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE `conversations` ADD COLUMN `archivedBy` TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE `conversations` ADD COLUMN `mutedBy` TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE `conversations` ADD COLUMN `unreadCounts` TEXT NOT NULL DEFAULT '{}'",
+                "ALTER TABLE `conversations` ADD COLUMN `lastReadAtBy` TEXT NOT NULL DEFAULT '{}'",
+                "ALTER TABLE `conversations` ADD COLUMN `typingAtBy` TEXT NOT NULL DEFAULT '{}'",
+                "ALTER TABLE `conversations` ADD COLUMN `requestStatus` TEXT NOT NULL DEFAULT 'ACCEPTED'",
+                "ALTER TABLE `conversations` ADD COLUMN `requestedBy` TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE `conversations` ADD COLUMN `wallpaperOverride` TEXT"
+            )
+            conversationColumns.forEach { sql ->
+                try { execSql(sql) } catch (ignored: Exception) {}
+            }
+
+            // Version 7: Rich messaging columns on chat_messages
+            val messageColumns = listOf(
+                "ALTER TABLE `chat_messages` ADD COLUMN `messageType` TEXT NOT NULL DEFAULT 'TEXT'",
+                "ALTER TABLE `chat_messages` ADD COLUMN `updatedAt` INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE `chat_messages` ADD COLUMN `replyToMessageId` TEXT",
+                "ALTER TABLE `chat_messages` ADD COLUMN `replyToSenderName` TEXT",
+                "ALTER TABLE `chat_messages` ADD COLUMN `replyToPreview` TEXT",
+                "ALTER TABLE `chat_messages` ADD COLUMN `reactions` TEXT NOT NULL DEFAULT '{}'",
+                "ALTER TABLE `chat_messages` ADD COLUMN `starredBy` TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE `chat_messages` ADD COLUMN `readBy` TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE `chat_messages` ADD COLUMN `isEdited` INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE `chat_messages` ADD COLUMN `isUnsent` INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE `chat_messages` ADD COLUMN `isForwarded` INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE `chat_messages` ADD COLUMN `mediaUri` TEXT",
+                "ALTER TABLE `chat_messages` ADD COLUMN `mediaThumbnailBase64` TEXT",
+                "ALTER TABLE `chat_messages` ADD COLUMN `audioDurationSec` INTEGER NOT NULL DEFAULT 0",
+                "ALTER TABLE `chat_messages` ADD COLUMN `audioBase64` TEXT",
+                "ALTER TABLE `chat_messages` ADD COLUMN `audioWaveform` TEXT NOT NULL DEFAULT '[]'",
+                "ALTER TABLE `chat_messages` ADD COLUMN `locationLabel` TEXT",
+                "ALTER TABLE `chat_messages` ADD COLUMN `locationBand` TEXT"
+            )
+            messageColumns.forEach { sql ->
+                try { execSql(sql) } catch (ignored: Exception) {}
+            }
         }
 
         private fun createMigration(from: Int, to: Int): Migration {
@@ -111,10 +153,16 @@ abstract class AppDatabase : RoomDatabase() {
         private val MIGRATION_3_4 = createMigration(3, 4)
         private val MIGRATION_4_5 = createMigration(4, 5)
         private val MIGRATION_5_6 = createMigration(5, 6)
+        private val MIGRATION_6_7 = createMigration(6, 7)
         private val MIGRATION_1_6 = createMigration(1, 6)
         private val MIGRATION_2_6 = createMigration(2, 6)
         private val MIGRATION_3_6 = createMigration(3, 6)
         private val MIGRATION_4_6 = createMigration(4, 6)
+        private val MIGRATION_1_7 = createMigration(1, 7)
+        private val MIGRATION_2_7 = createMigration(2, 7)
+        private val MIGRATION_3_7 = createMigration(3, 7)
+        private val MIGRATION_4_7 = createMigration(4, 7)
+        private val MIGRATION_5_7 = createMigration(5, 7)
 
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
@@ -142,10 +190,16 @@ abstract class AppDatabase : RoomDatabase() {
                     MIGRATION_3_4,
                     MIGRATION_4_5,
                     MIGRATION_5_6,
+                    MIGRATION_6_7,
                     MIGRATION_1_6,
                     MIGRATION_2_6,
                     MIGRATION_3_6,
-                    MIGRATION_4_6
+                    MIGRATION_4_6,
+                    MIGRATION_1_7,
+                    MIGRATION_2_7,
+                    MIGRATION_3_7,
+                    MIGRATION_4_7,
+                    MIGRATION_5_7
                 )
                 .fallbackToDestructiveMigration(true)
                 .build()

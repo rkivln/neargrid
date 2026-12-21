@@ -78,6 +78,7 @@ import com.example.ui.components.PostCommentsSheet
 import com.example.ui.components.QrCodeScannerDialog
 import com.example.ui.screens.ActivityScreen
 import com.example.ui.screens.AppSettingsScreen
+import com.example.ui.screens.ChatSettingsScreen
 import com.example.ui.screens.GridQrInviteScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.InboxScreen
@@ -222,6 +223,7 @@ private fun AuthenticatedNearGridContent(
     val issues by viewModel.issues.collectAsStateWithLifecycle()
     val notices by viewModel.notices.collectAsStateWithLifecycle()
     val conversations by viewModel.conversations.collectAsStateWithLifecycle()
+    val allUsers by viewModel.allUsers.collectAsStateWithLifecycle()
     val chatMessages by viewModel.activeChatMessages.collectAsStateWithLifecycle()
     val geohashMessages by viewModel.geohashMessages.collectAsStateWithLifecycle()
     val activeCommentsPost by viewModel.activePostForComments.collectAsStateWithLifecycle()
@@ -325,14 +327,17 @@ private fun AuthenticatedNearGridContent(
 
     // Predictive Back Handling
     BackHandler(
-        enabled = uiState.showAppSettingsScreen ||
+        enabled = uiState.showChatSettingsScreen ||
+            uiState.showAppSettingsScreen ||
             uiState.showGridQrScreen ||
             uiState.showUserProfileEditor ||
             uiState.showProfileScreen ||
             uiState.activeConversation != null ||
             uiState.currentDestination != NavigationDestination.NEARBY
     ) {
-        if (uiState.showAppSettingsScreen) {
+        if (uiState.showChatSettingsScreen) {
+            viewModel.closeChatSettings()
+        } else if (uiState.showAppSettingsScreen) {
             viewModel.closeAppSettings()
         } else if (uiState.showGridQrScreen) {
             viewModel.closeGridQrScreen()
@@ -416,21 +421,99 @@ private fun AuthenticatedNearGridContent(
         return
     }
 
+    // Full-screen Chat Settings, Privacy & Theme Screen
+    if (uiState.showChatSettingsScreen) {
+        ChatSettingsScreen(
+            readReceiptsEnabled = uiState.readReceiptsEnabled,
+            showLastSeen = uiState.showLastSeen,
+            messageRequestPolicy = uiState.messageRequestPolicy,
+            chatWallpaper = uiState.chatWallpaper,
+            chatBubbleTheme = uiState.chatBubbleTheme,
+            blockedUserIds = uiState.blockedUserIds,
+            allUsers = allUsers,
+            onToggleReadReceipts = { viewModel.updateChatPreferences(readReceiptsEnabled = it) },
+            onToggleShowLastSeen = { viewModel.updateChatPreferences(showLastSeen = it) },
+            onChangeRequestPolicy = { viewModel.updateChatPreferences(messageRequestPolicy = it) },
+            onChangeWallpaper = { viewModel.updateChatPreferences(chatWallpaper = it) },
+            onChangeBubbleTheme = { viewModel.updateChatPreferences(chatBubbleTheme = it) },
+            onUnblockUser = { viewModel.unblockUser(it) },
+            onBack = { viewModel.closeChatSettings() }
+        )
+        return
+    }
+
     // Active conversation view
     val activeConv = uiState.activeConversation
     if (activeConv != null) {
+        val otherUid = activeConv.participantIds.firstOrNull { it != viewModel.currentUserId }
+        val otherProfile = otherUid?.let { uid -> allUsers.find { it.userId == uid } }
         ConversationChatView(
             conversation = activeConv,
             messages = chatMessages,
-            onSendMessage = { text, isMeetingPoint, meetingPoint ->
-                viewModel.sendMessageToActive(text, isMeetingPoint, meetingPoint)
+            onSendMessage = { text, isMeetingPoint, meetingPoint, replyTo ->
+                viewModel.sendMessageToActive(
+                    text = text,
+                    isMeetingPoint = isMeetingPoint,
+                    meetingPoint = meetingPoint,
+                    replyTo = replyTo,
+                    locationLabel = meetingPoint
+                )
             },
-            onEditMessage = { messageId, newText ->
-                viewModel.editChatMessage(activeConv.id, messageId, newText)
+            onEditMessage = { messageId, newText, isLatest ->
+                viewModel.editChatMessage(activeConv.id, messageId, newText, isLatest)
+            },
+            onUnsendMessage = { messageId, isLatest ->
+                viewModel.unsendChatMessage(activeConv.id, messageId, isLatest)
             },
             onDeleteMessage = { messageId ->
                 viewModel.deleteChatMessage(activeConv.id, messageId)
             },
+            onToggleReaction = { message, emoji ->
+                viewModel.toggleMessageReaction(activeConv.id, message, emoji)
+            },
+            onToggleStar = { message ->
+                viewModel.toggleMessageStar(activeConv.id, message)
+            },
+            onForwardMessage = { message, targetConv ->
+                viewModel.forwardChatMessage(message, targetConv)
+            },
+            onSendPhoto = { uriString, caption, replyTo ->
+                viewModel.sendPhotoToActive(uriString, caption, replyTo)
+            },
+            onSendVoiceNote = { filePath, durationSec, audioBase64, waveform, replyTo ->
+                viewModel.sendVoiceNoteToActive(filePath, durationSec, audioBase64, waveform, replyTo)
+            },
+            onTypingChanged = { isTyping ->
+                viewModel.updateActiveTypingStatus(isTyping)
+            },
+            onMarkRead = { unreadMessages ->
+                viewModel.markActiveConversationRead(unreadMessages)
+            },
+            onTogglePin = { viewModel.togglePinConversation(activeConv) },
+            onToggleMute = { viewModel.toggleMuteConversation(activeConv) },
+            onToggleArchive = { viewModel.toggleArchiveConversation(activeConv) },
+            onAcceptRequest = { viewModel.acceptMessageRequest(activeConv) },
+            onDeclineRequest = { viewModel.declineMessageRequest(activeConv) },
+            onChangeWallpaper = { wallpaperId ->
+                viewModel.updateConversationWallpaper(activeConv.id, wallpaperId)
+            },
+            onBlockOrUnblock = { targetUid ->
+                if (uiState.blockedUserIds.contains(targetUid)) {
+                    viewModel.unblockUser(targetUid)
+                } else {
+                    viewModel.blockUser(targetUid)
+                }
+            },
+            onReportUser = { targetUid, targetName, reason, notes ->
+                viewModel.reportUser(targetUid, targetName, reason, notes)
+            },
+            allConversations = conversations,
+            currentUserId = viewModel.currentUserId,
+            otherUserProfile = otherProfile,
+            blockedUserIds = uiState.blockedUserIds,
+            readReceiptsEnabled = uiState.readReceiptsEnabled,
+            defaultWallpaperId = uiState.chatWallpaper,
+            bubbleThemeId = uiState.chatBubbleTheme,
             onBack = { viewModel.closeConversation() }
         )
         return
@@ -626,6 +709,22 @@ private fun AuthenticatedNearGridContent(
                     InboxScreen(
                         conversations = conversations,
                         onSelectConversation = { viewModel.openConversation(it) },
+                        currentUserId = viewModel.currentUserId,
+                        allUsers = allUsers,
+                        blockedUserIds = uiState.blockedUserIds,
+                        readReceiptsEnabled = uiState.readReceiptsEnabled,
+                        onStartChatWithUser = { viewModel.startChatWithUser(it) },
+                        onTogglePin = { viewModel.togglePinConversation(it) },
+                        onToggleArchive = { viewModel.toggleArchiveConversation(it) },
+                        onToggleMute = { viewModel.toggleMuteConversation(it) },
+                        onMarkUnread = { viewModel.markConversationUnread(it) },
+                        onAcceptRequest = { viewModel.acceptMessageRequest(it) },
+                        onDeclineRequest = { viewModel.declineMessageRequest(it) },
+                        onBlockUser = { viewModel.blockUser(it) },
+                        onReportUser = { targetUid, targetName, reason, notes ->
+                            viewModel.reportUser(targetUid, targetName, reason, notes)
+                        },
+                        onOpenChatSettings = { viewModel.openChatSettings() },
                         onProfileClick = { viewModel.openProfileScreen() },
                         userInitials = userInitials
                     )
