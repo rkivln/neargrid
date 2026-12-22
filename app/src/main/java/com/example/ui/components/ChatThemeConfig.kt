@@ -16,9 +16,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -162,9 +164,14 @@ fun ChatWallpaperBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .clipToBounds()
             .background(preset.baseColor)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("chat_doodle_background")
+        ) {
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(preset.topGlow.copy(alpha = 0.50f), Color.Transparent),
@@ -183,19 +190,7 @@ fun ChatWallpaperBackground(
                 radius = size.maxDimension * 0.58f,
                 center = Offset(size.width * 0.88f, size.height * 0.82f)
             )
-            if (preset.subtleDots) {
-                val step = 52f
-                val dotColor = Color.White.copy(alpha = 0.035f)
-                var y = step / 2f
-                while (y < size.height) {
-                    var x = step / 2f
-                    while (x < size.width) {
-                        drawCircle(color = dotColor, radius = 1.6f, center = Offset(x, y))
-                        x += step
-                    }
-                    y += step
-                }
-            }
+            drawClassicChatDoodles()
         }
         content()
     }

@@ -18,6 +18,8 @@ import com.example.data.model.ChatMessage
 import com.example.data.model.Conversation
 import com.example.data.model.UserProfile
 import com.example.data.remote.FirebaseBootstrap
+import com.example.ui.components.CHAT_WALLPAPER_PRESETS
+import com.example.ui.components.ChatThemeMiniPreview
 import com.example.ui.components.ConversationChatView
 import com.example.ui.screens.ChatSettingsScreen
 import com.example.ui.screens.InboxScreen
@@ -280,5 +282,25 @@ class MessagingUpgradeComposeTest {
         // Unblock neighbor action
         composeTestRule.onNodeWithTag("unblock_user_blocked_1").performScrollTo().performClick()
         assertEquals("blocked_1", unblockedUid)
+    }
+
+    @Test
+    fun chatDoodleBackground_rendersAcrossAllWallpapersAndMiniPreview() {
+        var activeWallpaper by mutableStateOf(CHAT_WALLPAPER_PRESETS.first().id)
+
+        composeTestRule.setContent {
+            NearGridTheme {
+                ChatThemeMiniPreview(
+                    wallpaperId = activeWallpaper,
+                    bubbleThemeId = "ELECTRIC_COBALT"
+                )
+            }
+        }
+
+        CHAT_WALLPAPER_PRESETS.forEach { preset ->
+            activeWallpaper = preset.id
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("chat_doodle_background").assertIsDisplayed()
+        }
     }
 }
