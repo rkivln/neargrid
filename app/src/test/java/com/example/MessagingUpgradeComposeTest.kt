@@ -4,6 +4,12 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -13,17 +19,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.model.ChatMessage
 import com.example.data.model.Conversation
 import com.example.data.model.UserProfile
 import com.example.data.remote.FirebaseBootstrap
+import com.example.ui.NavigationDestination
 import com.example.ui.components.CHAT_WALLPAPER_PRESETS
 import com.example.ui.components.ChatThemeMiniPreview
 import com.example.ui.components.ConversationChatView
+import com.example.ui.components.LiquidGlassBottomBar
 import com.example.ui.screens.ChatSettingsScreen
 import com.example.ui.screens.InboxScreen
 import com.example.ui.theme.NearGridTheme
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -302,5 +314,101 @@ class MessagingUpgradeComposeTest {
             composeTestRule.waitForIdle()
             composeTestRule.onNodeWithTag("chat_doodle_background").assertIsDisplayed()
         }
+    }
+
+    @Test
+    fun conversationChatView_swipeRightTriggersReplyBar() {
+        val now = System.currentTimeMillis()
+        val conv = Conversation(
+            id = "conv_swipe",
+            participantIds = listOf("me", "u1"),
+            participantNames = listOf("Me", "Maya Chen"),
+            participantName = "Maya Chen",
+            relatedPostTitle = "Park Gate",
+            relatedPostType = "NEED",
+            lastMessage = "Meet at 5?"
+        )
+        val msg = ChatMessage(
+            id = "ms1",
+            conversationId = "conv_swipe",
+            senderId = "u1",
+            senderName = "Maya Chen",
+            text = "Meet at the north park gate at 5pm?",
+            timestamp = now,
+            isFromCurrentUser = false
+        )
+
+        composeTestRule.setContent {
+            NearGridTheme {
+                ConversationChatView(
+                    conversation = conv,
+                    messages = listOf(msg),
+                    currentUserId = "me",
+                    onSendMessage = { _, _, _, _ -> },
+                    onBack = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("composer_context_bar").assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("chat_bubble_ms1").performTouchInput {
+            swipeRight(startX = left + 20f, endX = left + 360f, durationMillis = 250L)
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("composer_context_bar").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Replying to Maya Chen").assertIsDisplayed()
+    }
+
+    @Test
+    fun liquidGlassBottomBar_showsLiveUnreadBadgeAndCapsAt99Plus() {
+        var unreadCount by mutableStateOf(0)
+
+        composeTestRule.setContent {
+            NearGridTheme {
+                val backdrop = rememberLayerBackdrop()
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .layerBackdrop(backdrop)
+                            .background(Color.Black)
+                    )
+                    LiquidGlassBottomBar(
+                        backdrop = backdrop,
+                        destinations = listOf(
+                            NavigationDestination.NEARBY,
+                            NavigationDestination.MAP,
+                            NavigationDestination.ACTIVITY,
+                            NavigationDestination.INBOX
+                        ),
+                        currentDestination = NavigationDestination.NEARBY,
+                        onSelectDestination = {},
+                        inboxBadgeCount = unreadCount,
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                    )
+                }
+            }
+        }
+
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("inbox_dock_badge").assertDoesNotExist()
+
+        unreadCount = 4
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("inbox_dock_badge", useUnmergedTree = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("4", useUnmergedTree = true).assertIsDisplayed()
+
+        unreadCount = 142
+        composeTestRule.mainClock.advanceTimeBy(200L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("99+", useUnmergedTree = true).assertIsDisplayed()
+
+        unreadCount = 0
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("inbox_dock_badge", useUnmergedTree = true).assertDoesNotExist()
     }
 }

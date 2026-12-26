@@ -34,7 +34,6 @@ import com.example.ui.components.CreateIntentSheet
 import com.example.ui.components.LiquidGlassBottomBar
 import com.example.ui.components.LiquidGlassSwitch
 import com.example.ui.screens.ActivityScreen
-import com.example.ui.screens.CommunityScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.NearbyControlsBar
 import com.example.ui.screens.ProfileScreen
@@ -256,36 +255,6 @@ class HomeAndRecoveryComposeTest {
         assertEquals("Streetlight outage on corner", createdTitle)
         assertEquals("4th Ave & Pine", createdLocation)
         assertEquals("LIGHTING", createdCategory)
-    }
-
-    @Test
-    fun communityScreen_burgerIssueFilterSheetOpensAndFiltersWithoutCrash() {
-        composeTestRule.setContent {
-            NearGridTheme {
-                CommunityScreen(
-                    notices = emptyList(),
-                    issues = emptyList(),
-                    onToggleUpvote = {},
-                    onUpdateIssueStatus = { _, _, _ -> },
-                    onOpenReportIssue = {}
-                )
-            }
-        }
-
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Issue tracker (0)").performClick()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("community_filter_menu_button").performClick()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("community_filter_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Issue Status").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("issue_status_pill_reported").performClick()
-        composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("community_filter_sheet").assertDoesNotExist()
-        composeTestRule.onNodeWithText("Showing: Reported").assertIsDisplayed()
     }
 
     @Test

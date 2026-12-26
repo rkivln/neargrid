@@ -1,9 +1,15 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -16,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -25,6 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChatBubble
@@ -72,6 +80,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.NavigationDestination
+import com.example.ui.theme.FieryCoral
 import com.example.ui.theme.FieryCoralGlow
 import com.example.ui.theme.HairlineGlassBorder
 import com.example.ui.theme.PlusJakartaFontFamily
@@ -100,7 +109,8 @@ fun LiquidGlassBottomBar(
     destinations: List<NavigationDestination>,
     currentDestination: NavigationDestination,
     onSelectDestination: (NavigationDestination) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inboxBadgeCount: Int = 0
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
@@ -422,12 +432,57 @@ fun LiquidGlassBottomBar(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
-                        Icon(
-                            imageVector = if (isSelected) iconFilled else iconOutlined,
-                            contentDescription = destination.label,
-                            tint = tintColor,
-                            modifier = Modifier.size(19.dp)
-                        )
+                        val showInboxBadge = destination == NavigationDestination.INBOX && inboxBadgeCount > 0
+                        val badgeText = if (inboxBadgeCount > 99) "99+" else inboxBadgeCount.toString()
+                        val iconContentDescription = if (showInboxBadge) {
+                            "${destination.label}, $inboxBadgeCount unread"
+                        } else {
+                            destination.label
+                        }
+
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isSelected) iconFilled else iconOutlined,
+                                contentDescription = iconContentDescription,
+                                tint = tintColor,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            if (destination == NavigationDestination.INBOX) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = inboxBadgeCount > 0,
+                                    enter = scaleIn(
+                                        initialScale = 0.6f,
+                                        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium)
+                                    ) + fadeIn(),
+                                    exit = scaleOut(targetScale = 0.6f) + fadeOut(),
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 10.dp, y = (-6).dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 17.dp, minHeight = 16.dp)
+                                            .clip(CircleShape)
+                                            .background(FieryCoral)
+                                            .border(1.dp, FieryCoralGlow.copy(alpha = 0.85f), CircleShape)
+                                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                                            .testTag("inbox_dock_badge"),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            fontFamily = PlusJakartaFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 9.sp,
+                                            lineHeight = 10.sp,
+                                            color = PureWhite,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         Spacer(modifier = Modifier.height(2.dp))
                         Text(
                             text = compactDisplayLabel,

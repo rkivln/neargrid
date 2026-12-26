@@ -732,6 +732,23 @@ private fun AuthenticatedNearGridContent(
             }
         }
 
+        val inboxUnreadCount = remember(conversations, viewModel.currentUserId, uiState.blockedUserIds) {
+            val uid = viewModel.currentUserId
+            conversations.sumOf { conv ->
+                val isArchived = conv.archivedBy.contains(uid)
+                val isDeclined = conv.requestStatus == "DECLINED"
+                val otherUid = conv.participantIds.firstOrNull { it != uid }
+                val isBlocked = otherUid != null && uiState.blockedUserIds.contains(otherUid)
+                if (isArchived || isDeclined || isBlocked) {
+                    0
+                } else {
+                    val unread = (conv.unreadCounts[uid] ?: 0).coerceAtLeast(0)
+                    val isIncomingPending = conv.requestStatus == "PENDING" && conv.requestedBy != uid
+                    if (isIncomingPending && unread == 0) 1 else unread
+                }
+            }
+        }
+
         LiquidGlassBottomBar(
             backdrop = backdrop,
             destinations = listOf(
@@ -742,6 +759,7 @@ private fun AuthenticatedNearGridContent(
             ),
             currentDestination = uiState.currentDestination,
             onSelectDestination = { viewModel.setDestination(it) },
+            inboxBadgeCount = inboxUnreadCount,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()

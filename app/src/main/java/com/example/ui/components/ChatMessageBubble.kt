@@ -2,6 +2,9 @@ package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -10,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Forward
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Pause
@@ -40,13 +45,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -69,6 +80,7 @@ import com.example.ui.theme.PureWhite
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ui.theme.SubtleSlate
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -89,12 +101,24 @@ fun ChatMessageBubble(
     onTapReaction: (emoji: String) -> Unit,
     onTapReplyQuote: (messageId: String) -> Unit,
     onTapPhoto: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSwipeToReply: () -> Unit = {}
 ) {
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val currentOnSwipeToReply by rememberUpdatedState(onSwipeToReply)
+
     val isMe = message.isFromCurrentUser
     val isStarred = message.starredBy.contains(currentUserId)
     val isReadByOther = isMe && otherParticipantId != null && message.readBy.contains(otherParticipantId)
     var showHeartBurst by remember { mutableStateOf(false) }
+
+    val swipeOffsetPx = remember(message.id) { Animatable(0f) }
+    val triggerThresholdPx = with(density) { 52.dp.toPx() }
+    val maxDragPx = with(density) { 78.dp.toPx() }
+    val swipeProgress = (swipeOffsetPx.value / triggerThresholdPx).coerceIn(0f, 1f)
+    val swipeArmed = swipeProgress >= 1f
 
     LaunchedEffect(showHeartBurst) {
         if (showHeartBurst) {
@@ -124,10 +148,98 @@ fun ChatMessageBubble(
             .toList()
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = if (isMe) Alignment.End else Alignment.Start
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (!message.isUnsent) {
+                    Modifier.pointerInput(message.id, triggerThresholdPx) {
+                        var crossedThreshold = false
+                        detectHorizontalDragGestures(
+                            onDragStart = { crossedThreshold = false },
+                            onDragEnd = {
+                                if (swipeOffsetPx.value >= triggerThresholdPx) {
+                                    currentOnSwipeToReply()
+                                }
+                                crossedThreshold = false
+                                scope.launch {
+                                    swipeOffsetPx.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.72f,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    )
+                                }
+                            },
+                            onDragCancel = {
+                                crossedThreshold = false
+                                scope.launch {
+                                    swipeOffsetPx.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = 0.78f,
+                                            stiffness = Spring.StiffnessMedium
+                                        )
+                                    )
+                                }
+                            },
+                            onHorizontalDrag = { change, dragAmount ->
+                                if (dragAmount > 0f || swipeOffsetPx.value > 0f) {
+                                    change.consume()
+                                    val damping = if (swipeOffsetPx.value >= triggerThresholdPx) 0.42f else 0.85f
+                                    val next = (swipeOffsetPx.value + dragAmount * damping).coerceIn(0f, maxDragPx)
+                                    scope.launch { swipeOffsetPx.snapTo(next) }
+                                    if (next >= triggerThresholdPx && !crossedThreshold) {
+                                        crossedThreshold = true
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    } else if (next < triggerThresholdPx * 0.85f) {
+                                        crossedThreshold = false
+                                    }
+                                }
+                            }
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
     ) {
+        // Swipe-to-reply revealed icon behind bubble
+        if (!message.isUnsent && swipeOffsetPx.value > 1f) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.CenterStart)
+                    .padding(start = 6.dp)
+                    .graphicsLayer {
+                        alpha = swipeProgress
+                        val s = 0.55f + 0.45f * swipeProgress + if (swipeArmed) 0.08f else 0f
+                        scaleX = s
+                        scaleY = s
+                        translationX = (swipeOffsetPx.value * 0.22f) - 4.dp.toPx()
+                    }
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(if (swipeArmed) bubbleTheme.primary.copy(alpha = 0.92f) else ElevatedGlassSurface)
+                    .border(1.dp, if (swipeArmed) bubbleTheme.glow else HairlineGlassBorder, CircleShape)
+                    .testTag("swipe_reply_indicator_${message.id}"),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Filled.Reply,
+                    contentDescription = "Swipe to reply",
+                    tint = if (swipeArmed) PureWhite else MutedSlate,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer { translationX = swipeOffsetPx.value },
+            horizontalAlignment = if (isMe) Alignment.End else Alignment.Start
+        ) {
         Box {
             Surface(
                 shape = bubbleShape,
@@ -150,12 +262,16 @@ fun ChatMessageBubble(
                         detectTapGestures(
                             onDoubleTap = {
                                 if (!message.isUnsent) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     showHeartBurst = true
                                     onDoubleTapHeart()
                                 }
                             },
                             onLongPress = {
-                                if (!message.isUnsent) onLongPress()
+                                if (!message.isUnsent) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onLongPress()
+                                }
                             },
                             onTap = {
                                 if (!message.isUnsent && message.messageType == "PHOTO") {
@@ -377,7 +493,10 @@ fun ChatMessageBubble(
                         border = BorderStroke(1.dp, if (reactedByMe) CobaltGlow else HairlineGlassBorder),
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { onTapReaction(emoji) }
+                            .clickable {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onTapReaction(emoji)
+                            }
                             .testTag("reaction_pill_${message.id}_$emoji")
                     ) {
                         Row(
@@ -437,6 +556,7 @@ fun ChatMessageBubble(
                     modifier = Modifier.size(14.dp)
                 )
             }
+        }
         }
     }
 }

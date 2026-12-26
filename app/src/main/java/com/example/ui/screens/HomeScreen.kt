@@ -63,6 +63,8 @@ import com.example.data.model.CommunityIssue
 import com.example.data.model.CommunityNotice
 import com.example.data.model.GeohashMessage
 import com.example.data.model.GridCell
+import com.example.ui.components.IssueCard
+import com.example.ui.components.NoticeCard
 import com.example.data.model.IntentMatchResult
 import com.example.data.model.NeighborPost
 import com.example.data.update.AppUpdateInfo

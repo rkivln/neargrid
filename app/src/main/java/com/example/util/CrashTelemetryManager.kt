@@ -3,6 +3,7 @@ package com.example.util
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import com.example.BuildConfig
 import com.example.data.remote.FirebaseBootstrap
 import com.google.firebase.firestore.FieldValue
 import java.util.Date
@@ -16,7 +17,7 @@ import kotlin.concurrent.thread
  */
 object CrashTelemetryManager {
     private const val TAG = "CrashTelemetryManager"
-    private const val APP_VERSION = "v1.0.3"
+    private val APP_VERSION: String = "v${BuildConfig.VERSION_NAME}"
     private var isInitialized = false
     private var appContext: Context? = null
 

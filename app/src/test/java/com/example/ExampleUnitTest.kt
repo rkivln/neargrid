@@ -559,7 +559,7 @@ class ExampleUnitTest {
       stackTrace = exception.stackTraceToString()
     )
 
-    assertEquals("v1.0.3", payload["appVersion"])
+    assertEquals("v${com.example.BuildConfig.VERSION_NAME}", payload["appVersion"])
     assertEquals("NON_FATAL", payload["severity"])
     assertEquals("IllegalStateException", payload["errorName"])
     assertEquals("Test non-fatal telemetry error", payload["errorMessage"])
@@ -573,7 +573,7 @@ class ExampleUnitTest {
     assertEquals("WARM_AMBER", defaultSettings.themeAccent)
     assertEquals("COMFORT", defaultSettings.layoutDensity)
     assertTrue(defaultSettings.hapticEnabled)
-    assertEquals("v1.0.3", defaultSettings.appVersion)
+    assertEquals("v${com.example.BuildConfig.VERSION_NAME}", defaultSettings.appVersion)
 
     val updated = defaultSettings.copy(
       themeAccent = "ELECTRIC_TEAL",
@@ -653,7 +653,7 @@ class ExampleUnitTest {
       stackTrace = testThrowable.stackTraceToString()
     )
     assertEquals("NON_FATAL", telemetryPayload["severity"])
-    assertEquals("v1.0.3", telemetryPayload["appVersion"])
+    assertEquals("v${com.example.BuildConfig.VERSION_NAME}", telemetryPayload["appVersion"])
   }
 
   @Test

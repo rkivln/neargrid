@@ -6,7 +6,23 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,8 +97,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
@@ -160,6 +179,7 @@ fun ConversationChatView(
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val clipboardManager = LocalClipboardManager.current
     val listState = rememberLazyListState()
@@ -702,11 +722,16 @@ fun ConversationChatView(
                         // Reply / Edit preview bar
                         val activeReply = replyingTo
                         val activeEdit = editingMessage
-                        AnimatedVisibility(visible = activeReply != null || activeEdit != null) {
+                        AnimatedVisibility(
+                            visible = activeReply != null || activeEdit != null,
+                            enter = expandVertically(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium)) + fadeIn(),
+                            exit = shrinkVertically(tween(150)) + fadeOut(tween(120))
+                        ) {
+                            val accentBarColor = if (activeEdit != null) AmberLight else bubbleTheme.glow
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = ElevatedGlassSurface,
-                                border = BorderStroke(1.dp, if (activeEdit != null) AmberLight.copy(alpha = 0.6f) else bubbleTheme.glow.copy(alpha = 0.6f)),
+                                border = BorderStroke(1.dp, accentBarColor.copy(alpha = 0.55f)),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(bottom = 6.dp)
@@ -715,9 +740,17 @@ fun ConversationChatView(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                        .padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(3.dp)
+                                            .height(30.dp)
+                                            .clip(CircleShape)
+                                            .background(accentBarColor)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = if (activeEdit != null) "Editing message" else "Replying to ${activeReply?.senderName}",
@@ -880,53 +913,65 @@ fun ConversationChatView(
                                     singleLine = true
                                 )
 
-                                if (inputText.isNotBlank() || editingMessage != null) {
-                                    CircularOutlineIconButton(
-                                        icon = Icons.AutoMirrored.Filled.Send,
-                                        contentDescription = "Send",
-                                        onClick = {
-                                            val trimmed = inputText.trim()
-                                            if (trimmed.isNotEmpty()) {
-                                                val targetEdit = editingMessage
-                                                if (targetEdit != null) {
-                                                    onEditMessage?.invoke(
-                                                        targetEdit.id,
-                                                        trimmed,
-                                                        targetEdit.id == latestMessageId
-                                                    )
-                                                    editingMessage = null
-                                                } else {
-                                                    onSendMessage(trimmed, false, null, replyingTo)
-                                                    replyingTo = null
+                                val showSendButton = inputText.isNotBlank() || editingMessage != null
+                                AnimatedContent(
+                                    targetState = showSendButton,
+                                    transitionSpec = {
+                                        (scaleIn(spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium)) + fadeIn(tween(120))) togetherWith
+                                            (scaleOut(tween(100)) + fadeOut(tween(90)))
+                                    },
+                                    label = "composer_action_swap"
+                                ) { isSend ->
+                                    if (isSend) {
+                                        CircularOutlineIconButton(
+                                            icon = Icons.AutoMirrored.Filled.Send,
+                                            contentDescription = "Send",
+                                            onClick = {
+                                                val trimmed = inputText.trim()
+                                                if (trimmed.isNotEmpty()) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    val targetEdit = editingMessage
+                                                    if (targetEdit != null) {
+                                                        onEditMessage?.invoke(
+                                                            targetEdit.id,
+                                                            trimmed,
+                                                            targetEdit.id == latestMessageId
+                                                        )
+                                                        editingMessage = null
+                                                    } else {
+                                                        onSendMessage(trimmed, false, null, replyingTo)
+                                                        replyingTo = null
+                                                    }
+                                                    inputText = ""
+                                                    onTypingChanged?.invoke(false)
                                                 }
-                                                inputText = ""
-                                                onTypingChanged?.invoke(false)
-                                            }
-                                        },
-                                        size = 48.dp,
-                                        containerColor = bubbleTheme.primary,
-                                        borderColor = bubbleTheme.glow.copy(alpha = 0.65f),
-                                        iconTint = PureWhite,
-                                        modifier = Modifier.testTag("chat_send_button")
-                                    )
-                                } else {
-                                    CircularOutlineIconButton(
-                                        icon = Icons.Default.Mic,
-                                        contentDescription = "Record voice note",
-                                        onClick = {
-                                            val granted = ContextCompat.checkSelfPermission(
-                                                context,
-                                                Manifest.permission.RECORD_AUDIO
-                                            ) == PackageManager.PERMISSION_GRANTED
-                                            if (granted) beginRecording()
-                                            else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                        },
-                                        size = 48.dp,
-                                        containerColor = DarkGlassCard,
-                                        borderColor = HairlineGlassBorder,
-                                        iconTint = CobaltGlow,
-                                        modifier = Modifier.testTag("chat_mic_button")
-                                    )
+                                            },
+                                            size = 48.dp,
+                                            containerColor = bubbleTheme.primary,
+                                            borderColor = bubbleTheme.glow.copy(alpha = 0.65f),
+                                            iconTint = PureWhite,
+                                            modifier = Modifier.testTag("chat_send_button")
+                                        )
+                                    } else {
+                                        CircularOutlineIconButton(
+                                            icon = Icons.Default.Mic,
+                                            contentDescription = "Record voice note",
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                val granted = ContextCompat.checkSelfPermission(
+                                                    context,
+                                                    Manifest.permission.RECORD_AUDIO
+                                                ) == PackageManager.PERMISSION_GRANTED
+                                                if (granted) beginRecording()
+                                                else micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                            },
+                                            size = 48.dp,
+                                            containerColor = DarkGlassCard,
+                                            borderColor = HairlineGlassBorder,
+                                            iconTint = CobaltGlow,
+                                            modifier = Modifier.testTag("chat_mic_button")
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1040,27 +1085,61 @@ fun ConversationChatView(
                                 scope.launch { listState.animateScrollToItem(targetIdx + 1) }
                             }
                         },
-                        onTapPhoto = { viewingPhotoMessage = msg }
+                        onTapPhoto = { viewingPhotoMessage = msg },
+                        onSwipeToReply = {
+                            editingMessage = null
+                            replyingTo = msg
+                        }
                     )
                 }
 
-                // Live typing indicator bubble
+                // Live animated pulsing typing indicator bubble
                 if (isOtherTyping) {
                     item(key = "typing_indicator") {
+                        val infiniteTransition = rememberInfiniteTransition(label = "typing_dots")
+                        val phase by infiniteTransition.animateFloat(
+                            initialValue = 0f,
+                            targetValue = 3f,
+                            animationSpec = infiniteRepeatable(
+                                animation = tween(durationMillis = 900, easing = LinearEasing),
+                                repeatMode = RepeatMode.Restart
+                            ),
+                            label = "typing_phase"
+                        )
                         Surface(
                             shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomEnd = 18.dp, bottomStart = 6.dp),
                             color = ElevatedGlassSurface.copy(alpha = 0.9f),
                             border = BorderStroke(1.dp, HairlineGlassBorder),
                             modifier = Modifier.testTag("chat_typing_indicator")
                         ) {
-                            Text(
-                                text = "• • •  ${conversation.participantName.substringBefore(" ")} is typing",
-                                fontFamily = PlusJakartaFontFamily,
-                                fontStyle = FontStyle.Italic,
-                                fontSize = 12.sp,
-                                color = EmeraldLight,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                repeat(3) { dotIndex ->
+                                    val distance = kotlin.math.abs(phase - dotIndex).coerceAtMost(1f)
+                                    val pulse = 1f - distance
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .graphicsLayer {
+                                                alpha = 0.35f + 0.65f * pulse
+                                                translationY = -3.dp.toPx() * pulse
+                                            }
+                                            .clip(CircleShape)
+                                            .background(EmeraldLight)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = "${conversation.participantName.substringBefore(" ")} is typing",
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontStyle = FontStyle.Italic,
+                                    fontSize = 12.sp,
+                                    color = EmeraldLight
+                                )
+                            }
                         }
                     }
                 }
@@ -1110,6 +1189,7 @@ fun ConversationChatView(
                                     .clip(CircleShape)
                                     .background(if (isSelected) CobaltSoft else Color.Transparent)
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onToggleReaction?.invoke(actionMsg, emoji)
                                         activeMessageForAction = null
                                     }

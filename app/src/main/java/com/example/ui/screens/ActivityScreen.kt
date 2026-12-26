@@ -52,6 +52,7 @@ import com.example.ui.components.AuraMeshBackground
 import com.example.ui.components.AuraVariant
 import com.example.ui.components.DarkGlassCard
 import com.example.ui.components.GlassSecondaryPillButton
+import com.example.ui.components.IssueCard
 import com.example.ui.components.PillPrimaryButton
 import com.example.ui.components.TopProfileAvatarButton
 import com.example.ui.theme.AmberGlow
